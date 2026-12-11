@@ -9,7 +9,7 @@ import type { RecordingSession } from "../services/session"
 import type { SettingsStore } from "../services/settings"
 import type { SuggestionService } from "../services/suggestions"
 import { suggestionsVisible } from "../../shared/types"
-import { SUGGESTIONS_WIDTH } from "../windows/config"
+import { SUGGESTIONS_EXTRA } from "../windows/config"
 import type { WindowManager } from "../windows/WindowManager"
 import { rendererSettingsPatch, trustedFrame } from "./guard"
 
@@ -81,9 +81,8 @@ export function registerIpc(deps: IpcDeps): void {
     if (kind) windows.fit(kind, size.width, size.height)
   })
   handle("windows:drag", (_e, step) => {
-    const ok = (n: unknown) => typeof n === "number" && Number.isFinite(n) && Math.abs(n) < 20_000
-    if (!step || !["start", "move", "end"].includes(step.phase) || !ok(step.dx) || !ok(step.dy)) return
-    windows.dragMain(step.phase, step.dx, step.dy)
+    if (!step || !["start", "move", "end"].includes(step.phase)) return
+    windows.dragMain(step.phase)
   })
   handle("transcripts:reveal", () => transcripts.reveal())
   handle("app:quit", () => app.quit())
@@ -144,7 +143,7 @@ export function registerIpc(deps: IpcDeps): void {
   })
 
   /** The panel is wider while the suggestions rail shows (during a session, setting on). */
-  const fitPanel = () => windows.setPanelExtra(suggestionsVisible(settings.get(), session.state().status) ? SUGGESTIONS_WIDTH : 0)
+  const fitPanel = () => windows.setPanelExtra(suggestionsVisible(settings.get(), session.state().status) ? SUGGESTIONS_EXTRA : 0)
 
   // Push events from services to every window.
   session.on("state", (state) => {

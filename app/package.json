@@ -58,6 +58,17 @@
           "from": "vendor/transcribe/win-${arch}",
           "to": "transcribe"
         }
+      ],
+      "extraFiles": [
+        {
+          "from": "vendor/transcribe/win-${arch}",
+          "to": ".",
+          "filter": [
+            "msvcp140.dll",
+            "vcruntime140.dll",
+            "vcruntime140_1.dll"
+          ]
+        }
       ]
     },
     "nsis": {
@@ -66,7 +77,11 @@
       "installerIcon": "build/icon.ico",
       "uninstallerIcon": "build/icon.ico",
       "shortcutName": "Transcript AI",
-      "uninstallDisplayName": "Transcript AI"
+      "uninstallDisplayName": "Transcript AI",
+      "artifactName": "Transcript-AI-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "Transcript-AI-${version}-portable.${ext}"
     },
     "mac": {
       "category": "public.app-category.productivity",

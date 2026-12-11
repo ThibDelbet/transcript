@@ -66,7 +66,7 @@ function bootstrap(): void {
   const box = keychainBox(safeStorage)
   const llm = new Llm(settings, box)
   const meetings = new MeetingStore(path.join(userData, "meetings.json"))
-  const modelDir = process.env.TAI_MODEL_DIR || path.join(userData, "models")
+  const modelDir = path.resolve(process.env.TAI_MODEL_DIR || path.join(userData, "models"))
   const asrModel = new AsrModel(modelDir)
   const diarModel = new AsrModel(modelDir, DIARIZATION_MODEL)
   // Each session is also a .txt in Documents/Transcript AI (a temp folder for smoke runs).
@@ -358,13 +358,25 @@ function installSystemAudioHandler(): void {
 }
 
 /**
- * Your background (CV, job description) from app/profile.local.md (git-ignored): it fills the default prompt's
+ * A personal file kept out of git: in app/ when run from the sources, else in the app's data folder, where an
+ * installed app finds it (%APPDATA%\Transcript AI on Windows, ~/Library/Application Support/Transcript AI on macOS).
+ */
+function personalFile(name: string): string | null {
+  for (const dir of [app.getAppPath(), app.getPath("userData")]) {
+    const file = path.join(dir, name)
+    if (fs.existsSync(file)) return file
+  }
+  return null
+}
+
+/**
+ * Your background (CV, job description) from profile.local.md (see personalFile): it fills the default prompt's
  * notes when they are empty, so a new install knows who you are without the repository holding it.
  */
 function seedProfile(settings: SettingsStore, logger: Logger): void {
   try {
-    const file = path.join(app.getAppPath(), "profile.local.md")
-    if (!fs.existsSync(file)) return
+    const file = personalFile("profile.local.md")
+    if (!file) return
     const notes = fs.readFileSync(file, "utf8").trim()
     const { prompts } = settings.get()
     const target = prompts.find((p) => p.id === DEFAULT_PROMPT.id)
@@ -377,15 +389,15 @@ function seedProfile(settings: SettingsStore, logger: Logger): void {
 }
 
 /**
- * Takes ANTHROPIC_API_KEY (and CLAUDE_MODEL) from app/.env.local (git-ignored) and uses Claude.
+ * Takes ANTHROPIC_API_KEY (and CLAUDE_MODEL) from .env.local (see personalFile) and uses Claude.
  * Applies when no key is set, or when a saved Claude key differs from the file (the key was rotated).
  * A key for another provider is left alone.
  * The key is saved in plain text for a moment; sealLegacyOwnKey encrypts it with the OS keychain right after.
  */
 function seedClaudeKey(settings: SettingsStore, box: SecretBox, logger: Logger): void {
   try {
-    const file = path.join(app.getAppPath(), ".env.local")
-    if (!fs.existsSync(file)) return
+    const file = personalFile(".env.local")
+    if (!file) return
     const text = fs.readFileSync(file, "utf8")
     const match = text.match(/^\s*ANTHROPIC_API_KEY\s*=\s*"?([^"\s]+)"?\s*$/m)
     if (!match) return

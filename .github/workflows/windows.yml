@@ -1,0 +1,149 @@
+name: Windows
+
+# On a real Windows machine: typecheck and tests, the app in development, then the installers, and the packaged app as
+# a user gets it: both windows, hiding and showing them with the real mouse and keyboard, dragging, copying, the API key
+# form, and on-device transcription with speaker separation on a two-voice dialog spoken by Windows' own voices.
+# The installers and screenshots of the packaged app are on the run's page, under Artifacts.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows x64
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+        working-directory: app
+    env:
+      # Both relative to app/, where the smoke runs start the app.
+      TAI_MODEL_DIR: ../models
+      TAI_SMOKE_SHOTS: ../shots
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - name: Native speech library, with the Visual C++ runtime
+        run: |
+          npm run fetch:asr
+          for f in msvcp140.dll vcruntime140.dll vcruntime140_1.dll; do test -f "vendor/transcribe/win-x64/$f"; done
+      - name: The app starts and both windows load (development build)
+        run: node scripts/smoke.mjs
+
+      - name: Installers
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: |
+          npx electron-builder --win nsis portable --x64 --publish never
+          ls release
+          # The Visual C++ runtime sits next to Transcript AI.exe, where Windows looks first.
+          for f in msvcp140.dll vcruntime140.dll vcruntime140_1.dll; do test -f "release/win-unpacked/$f"; done
+          # From here on, the smoke runs start the packaged app.
+          echo "TAI_SMOKE_EXE=release/win-unpacked/Transcript AI.exe" >> "$GITHUB_ENV"
+          mkdir -p ../shots
+
+      - name: Packaged app, both windows
+        run: node scripts/smoke.mjs
+      - name: Packaged app, hiding and showing everything
+        run: node scripts/smoke.mjs hide
+      - name: Packaged app, real mouse clicks and Ctrl+B
+        run: node scripts/smoke.mjs hardware
+      - name: Packaged app, dragging the panel with the real mouse
+        env:
+          HW_PLAN: drag
+        run: node scripts/smoke.mjs hardware
+      - name: Packaged app, copying an answer
+        run: node scripts/smoke.mjs copy
+      - name: Packaged app, adding an API key
+        run: node scripts/smoke.mjs ownkey
+      - name: Packaged app, screenshots
+        run: node scripts/smoke.mjs shots
+
+      - name: Cached speech models
+        id: models
+        uses: actions/cache/restore@v6
+        with:
+          path: models
+          key: speech-models-${{ hashFiles('app/electron/services/asrModel.ts') }}
+      - name: Speech models (Nemotron, Sortformer)
+        run: |
+          mkdir -p ../models
+          get() { [ -f "../models/$1" ] || curl -L --fail --retry 3 -o "../models/$1" "$2"; }
+          get nemotron-3.5-asr-streaming-0.6b-Q5_K_M.gguf https://huggingface.co/handy-computer/nemotron-3.5-asr-streaming-0.6b-gguf/resolve/main/nemotron-3.5-asr-streaming-0.6b-Q5_K_M.gguf
+          get diar_streaming_sortformer_4spk-v2.1-Q8_0.gguf https://huggingface.co/handy-computer/diar_streaming_sortformer_4spk-v2.1-gguf/resolve/main/diar_streaming_sortformer_4spk-v2.1-Q8_0.gguf
+          cd ../models && sha256sum -c - <<'SUMS'
+          86429e8c4f7fdcf9b3312269ad1ca6669478ba7805331c4aea7a2e33e9910d65  nemotron-3.5-asr-streaming-0.6b-Q5_K_M.gguf
+          a5dacdc650790266c7a362e54e6bf51952015487edaa606c4e11632bc32442a9  diar_streaming_sortformer_4spk-v2.1-Q8_0.gguf
+          SUMS
+      # Saved now, so a failing check below doesn't mean downloading them again next time.
+      - name: Cache the speech models
+        if: steps.models.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: models
+          key: ${{ steps.models.outputs.cache-primary-key }}
+
+      # Windows PowerShell: System.Speech, the Windows voices, comes with its .NET Framework.
+      - name: A two-voice dialog, spoken by Windows
+        shell: powershell
+        run: |
+          Add-Type -AssemblyName System.Speech
+          $s = New-Object System.Speech.Synthesis.SpeechSynthesizer
+          $voices = @($s.GetInstalledVoices() | Where-Object { $_.Enabled } | ForEach-Object { $_.VoiceInfo.Name })
+          Write-Host "Windows voices: $($voices -join ', ')"
+          $first = $voices[0]
+          $second = if ($voices.Count -gt 1) { $voices[1] } else { $voices[0] }
+          $format = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(16000, [System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen, [System.Speech.AudioFormat.AudioChannel]::Mono)
+          $wav = Join-Path $env:RUNNER_TEMP "dialog.wav"
+          $s.SetOutputToWaveFile($wav, $format)
+          $prompt = New-Object System.Speech.Synthesis.PromptBuilder
+          $lines = @(
+            @{ voice = $first; text = "Thanks for joining us today. How would you scale a payments database as the traffic keeps growing?" },
+            @{ voice = $second; text = "First I would measure where the time goes, with the slow queries and the missing indexes. Then I would add read replicas, and finally shard the data by merchant." },
+            @{ voice = $first; text = "Great answer. And how would you monitor all of this in production?" }
+          )
+          foreach ($line in $lines) {
+            $prompt.StartVoice($line.voice)
+            $prompt.AppendText($line.text)
+            $prompt.EndVoice()
+            $prompt.AppendBreak([TimeSpan]::FromMilliseconds(400))
+          }
+          $s.Speak($prompt)
+          $s.Dispose()
+          # Two different voices must come out as two speakers; with a single installed voice, one is all there is.
+          $want = if ($voices.Count -gt 1) { 2 } else { 1 }
+          # UTF-8 without a BOM: what GITHUB_ENV expects, and not what Windows PowerShell's >> writes.
+          [System.IO.File]::AppendAllText($env:GITHUB_ENV, "TAI_SMOKE_WAV=$wav`nTAI_SMOKE_SPEAKERS=$want`n")
+      - name: Packaged app, transcription and speaker separation
+        env:
+          TAI_SMOKE_LANG: en-US
+          TAI_SMOKE_DIAR: "1"
+          TAI_SMOKE_TIMEOUT: "300000"
+        run: node scripts/smoke.mjs asr
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: transcript-ai-windows
+          if-no-files-found: error
+          retention-days: 30
+          path: app/release/Transcript-AI-*.exe
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: windows-screenshots
+          if-no-files-found: ignore
+          retention-days: 14
+          path: shots

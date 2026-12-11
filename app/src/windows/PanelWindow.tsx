@@ -172,34 +172,31 @@ export function PanelWindow() {
 
 /**
  * The panel hangs under the toolbar and can't be moved on its own: dragging the header's empty space moves the
- * toolbar, and the panel follows. One move per animation frame; offsets are from where the pointer went down.
+ * toolbar, and the panel follows. The main process follows the cursor; this only says when, once per frame.
  */
 function useDragToolbar() {
-  const drag = useRef<{ x: number; y: number; dx: number; dy: number; frame: number } | null>(null)
+  const drag = useRef<{ frame: number } | null>(null)
   const end = (e: React.PointerEvent<HTMLElement>) => {
     const d = drag.current
     if (!d) return
     cancelAnimationFrame(d.frame)
     drag.current = null
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId)
-    void api.invoke("windows:drag", { phase: "move", dx: d.dx, dy: d.dy }).then(() => api.invoke("windows:drag", { phase: "end", dx: 0, dy: 0 }))
+    void api.invoke("windows:drag", { phase: "move" }).then(() => api.invoke("windows:drag", { phase: "end" }))
   }
   return {
     onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
       if (e.button !== 0 || (e.target as HTMLElement).closest("button, select, input, a, label")) return
       e.currentTarget.setPointerCapture(e.pointerId)
-      drag.current = { x: e.screenX, y: e.screenY, dx: 0, dy: 0, frame: 0 }
-      void api.invoke("windows:drag", { phase: "start", dx: 0, dy: 0 })
+      drag.current = { frame: 0 }
+      void api.invoke("windows:drag", { phase: "start" })
     },
-    onPointerMove: (e: React.PointerEvent<HTMLElement>) => {
+    onPointerMove: () => {
       const d = drag.current
-      if (!d) return
-      d.dx = e.screenX - d.x
-      d.dy = e.screenY - d.y
-      if (d.frame) return
+      if (!d || d.frame) return
       d.frame = requestAnimationFrame(() => {
         d.frame = 0
-        if (drag.current === d) void api.invoke("windows:drag", { phase: "move", dx: d.dx, dy: d.dy })
+        if (drag.current === d) void api.invoke("windows:drag", { phase: "move" })
       })
     },
     onPointerUp: end,

@@ -26,7 +26,7 @@ Ce document suit le chemin d'une question, du micro jusqu'à la réponse affich�
 Le panneau capture le son, même caché : `src/lib/audio.ts` et `src/lib/capture.ts`.
 
 - **Gauche** : le micro, c'est-à-dire toi.
-- **Droite** : l'audio système, c'est-à-dire l'appel. Sur macOS, il passe par un « tap » CoreAudio que le processus principal accorde sans sélecteur, voir `installSystemAudioHandler` dans `electron/main.ts`.
+- **Droite** : l'audio système, c'est-à-dire l'appel. Sur macOS, il passe par un « tap » CoreAudio que le processus principal accorde sans sélecteur, voir `installSystemAudioHandler` dans `electron/main.ts`. Sur Windows, c'est le loopback de Chromium sur la sortie audio par défaut, sans autorisation.
 
 Les deux sont mélangés en un flux stéréo 16 kHz, 16 bits, envoyé au processus principal par paquets.
 
@@ -39,6 +39,8 @@ Les deux sont mélangés en un flux stéréo 16 kHz, 16 bits, envoyé au process
 - **Les termes techniques anglais** que le modèle écrit à la française, comme « flotteur » pour Flutter, sont corrigés par `shared/techTerms.ts`.
 
 Les modèles sont téléchargés au premier lancement depuis Hugging Face et vérifiés par empreinte SHA-256, voir `electron/services/asrModel.ts`.
+
+Sur Windows, la bibliothèque dépend du runtime Visual C++, absent d'un Windows neuf. Sur une machine Windows, `npm run fetch:asr` en copie les trois DLL à côté d'elle. Le build Windows les installe à côté de `Transcript AI.exe`, où Windows les cherche en premier. Le calcul se fait sur le CPU par défaut, prévisible sur toutes les machines.
 
 ## Séparation des voix
 
@@ -77,7 +79,7 @@ Chaque message entendu garde son auteur, `from` : le canal et la voix. Une répo
 Le message système est composé par `composeSystemPrompt`, dans `electron/services/chat.ts`, dans cet ordre :
 
 1. **La consigne du prompt actif**, `DEFAULT_SYSTEM_PROMPT` par défaut.
-2. **Les notes de contexte**, ton CV par exemple. Elles viennent de `app/profile.local.md`, ignoré par git, au premier démarrage.
+2. **Les notes de contexte**, ton CV par exemple. Elles viennent de `profile.local.md` au premier démarrage : dans `app/`, ignoré par git, ou dans le dossier de données pour l'app installée. `.env.local` est cherché aux mêmes endroits.
 3. **Le format des réponses**, `ANSWER_FORMAT` : une légende, une phrase en gras, puis des phrases courtes, une par ligne.
 4. **La consigne de longueur**, `ANSWER_LENGTHS`.
 5. **La langue des réponses.**
@@ -110,12 +112,13 @@ La clé est chiffrée dans le trousseau du système, voir `electron/services/sec
 | `logs/transcript-ai.log` | Journal, clés masquées |
 | `~/Documents/Transcript AI/` | Un `.txt` par séance, enregistré chaque minute pendant l'écoute |
 
-Les quatre premiers sont dans le dossier de données de l'app : `~/Library/Application Support/Transcript AI/` sur macOS.
+Les quatre premiers sont dans le dossier de données de l'app : `~/Library/Application Support/Transcript AI/` sur macOS, `%APPDATA%\Transcript AI\` sur Windows.
 
 ## Tests
 
 - **`npm test`** : les tests unitaires, dans `tests/`. Ils couvrent le découpage par voix, la détection des questions, l'écho, les réglages, le rendu, les fichiers de transcription et les clés.
-- **`npm run smoke`** : lance le vrai Electron dans un profil temporaire et vérifie les fenêtres. Les modes sont décrits en tête de `electron/smoke.ts` : `chat`, `listen`, `asr`, `answers`, `ownkey`, `copy`, `hide`, `shots`…
+- **`npm run smoke`** : lance le vrai Electron dans un profil temporaire et vérifie les fenêtres. Les modes sont décrits en tête de `electron/smoke.ts` : `chat`, `listen`, `asr`, `answers`, `ownkey`, `copy`, `hide`, `shots`… Avec `TAI_SMOKE_EXE`, ils lancent une app packagée.
+- **Le workflow Windows**, `.github/workflows/windows.yml` : sur une vraie machine Windows, il construit les installeurs, puis lance ces modes sur l'app packagée. `hardware` y clique avec la vraie souris et tape au vrai clavier. `asr` transcrit un dialogue à deux voix généré par la synthèse vocale de Windows.
 
 Les variables d'environnement de développement commencent par `TAI_` :
 

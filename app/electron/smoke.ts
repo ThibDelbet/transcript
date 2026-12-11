@@ -4,7 +4,7 @@ import fs from "node:fs"
 import http from "node:http"
 import path from "node:path"
 import type { AddressInfo } from "node:net"
-import type { AsrModel } from "./services/asrModel"
+import { AsrModel, DIARIZATION_MODEL } from "./services/asrModel"
 import { LocalAsrSocket } from "./services/localAsr"
 import type { AudioSource, SessionState, WindowKind } from "../shared/types"
 import type { ChatService } from "./services/chat"
@@ -13,7 +13,7 @@ import type { ReportGenerator } from "./services/reports"
 import { RecordingSession } from "./services/session"
 import { SettingsStore } from "./services/settings"
 import type { WindowManager } from "./windows/WindowManager"
-import { SUGGESTIONS_WIDTH } from "./windows/config"
+import { SUGGESTIONS_EXTRA, UI_ZOOM } from "./windows/config"
 import { copySelection } from "./copy"
 import { openOwnKeyForm } from "./ipc"
 
@@ -49,7 +49,8 @@ interface SmokeDeps {
  *   "ownkey"  the API key flow in the real panel against a fake local endpoint (see ownKeySmoke).
  *   "asr"     on-device transcription: stream TAI_SMOKE_WAV (16 kHz mono, played on the TAI_SMOKE_SIDE
  *             channel, default "them") through the
- *             speech worker in real time and report partials, finals and latency.
+ *             speech worker in real time and report partials, finals and latency. With TAI_SMOKE_DIAR=1 the
+ *             speaker model runs too, and the finals must come from at least TAI_SMOKE_SPEAKERS voices (default 2).
  *   "switch"  the meeting language changes mid-session with the real on-device engine: TAI_SMOKE_WAV (English)
  *             plays, the language switches to Russian, TAI_SMOKE_WAV2 (Russian) plays (see switchSmoke).
  */
@@ -274,7 +275,7 @@ async function shots(windows: WindowManager, settings: SmokeDeps["settings"], di
     { id: "s4", role: "assistant", kind: "auto", text: "_Faire évoluer la base de données_\n**Je procède par étapes : trouver le goulot, optimiser les requêtes, puis répliquer.**\nD'abord je mesure, avec les requêtes lentes et les index manquants.\nEnsuite j'ajoute des réplicas en lecture, et je partitionne par client si besoin.", timestamp: now }
   ] as const
   // A session in progress with the suggestions rail; "paused" shows it without starting audio capture.
-  windows.setPanelExtra(SUGGESTIONS_WIDTH)
+  windows.setPanelExtra(SUGGESTIONS_EXTRA)
   windows.showPanel("answers")
   await sleep(1500)
   windows.send("chat", "session:state", { status: "paused", startedAt: now, notice: null, connected: true, audioSource: "both", audioDeviceId: "" })
@@ -422,7 +423,7 @@ async function hardwareSmoke(windows: WindowManager): Promise<Record<string, unk
     const r = (await win.webContents.executeJavaScript(
       `(() => { const b = [...document.querySelectorAll("button")].find((x) => (x.title || "").startsWith(${JSON.stringify(title)})); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } })()`
     )) as { x: number; y: number } | null
-    return r ? { x: Math.round((b.x + r.x) * scale), y: Math.round((b.y + r.y) * scale) } : null
+    return r ? { x: Math.round((b.x + r.x * UI_ZOOM) * scale), y: Math.round((b.y + r.y * UI_ZOOM) * scale) } : null
   }
   const events: string[] = []
   const click = async (title: string) => {
@@ -483,8 +484,17 @@ async function hardwareSmoke(windows: WindowManager): Promise<Record<string, unk
         check(`round ${round}: an empty spot in the panel header`, Boolean(spot))
         if (!spot) continue
         const before = { main: main().getBounds(), panel: pb }
-        const from = { x: Math.round((pb.x + spot.x) * scale), y: Math.round((pb.y + spot.y) * scale) }
-        const by = { x: round % 2 ? 160 : -140, y: round % 2 ? 90 : -70 }
+        const from = { x: Math.round((pb.x + spot.x * UI_ZOOM) * scale), y: Math.round((pb.y + spot.y * UI_ZOOM) * scale) }
+        // Only as far as both windows can go before the panel meets the screen's edge and stops: CI screens are small.
+        const area = screen.getDisplayMatching(pb).workArea
+        const mb = before.main
+        const sign = round % 2 ? 1 : -1
+        const roomX = sign > 0 ? area.x + area.width - Math.max(mb.x + mb.width, pb.x + pb.width) : Math.min(mb.x, pb.x) - area.x
+        const roomY = sign > 0 ? area.y + area.height - (pb.y + pb.height) : mb.y - area.y
+        const by = {
+          x: Math.round(sign * Math.max(0, Math.min(160, roomX - 10)) * scale),
+          y: Math.round(sign * Math.max(0, Math.min(90, roomY - 10)) * scale)
+        }
         const moves = Array.from({ length: 12 }, (_, i) => `[H]::SetCursorPos(${Math.round(from.x + (by.x * (i + 1)) / 12)}, ${Math.round(from.y + (by.y * (i + 1)) / 12)}) | Out-Null; Start-Sleep -Milliseconds 25;`).join(" ")
         await ps(`${NATIVE} [H]::SetCursorPos(${from.x}, ${from.y}) | Out-Null; Start-Sleep -Milliseconds 150; [H]::mouse_event(2, 0, 0, 0, 0); Start-Sleep -Milliseconds 80; ${moves} Start-Sleep -Milliseconds 120; [H]::mouse_event(4, 0, 0, 0, 0)`)
         await sleep(700)
@@ -696,7 +706,7 @@ async function demoFrames(windows: WindowManager, dir: string): Promise<void> {
     fs.writeFileSync(`${dir}/${file}`, (await panel().webContents.capturePage()).toPNG())
     frames.push({ file, ms })
   }
-  windows.setPanelExtra(SUGGESTIONS_WIDTH)
+  windows.setPanelExtra(SUGGESTIONS_EXTRA)
   windows.showPanel("answers")
   await sleep(1500)
   windows.send("chat", "chat:cleared", undefined)
@@ -866,14 +876,17 @@ async function playWav(session: RecordingSession, wav: string): Promise<void> {
 /** Feed a recording through the speech worker at real-time pace (100 ms chunks), plus 1.5 s of silence. */
 async function asrSmoke(model: AsrModel, wav: string, language: string): Promise<Record<string, unknown> & { ok: boolean }> {
   const started = Date.now()
-  const socket = new LocalAsrSocket({ language, model })
-  const finals: { text: string; speechFinal: boolean; channel: unknown; atMs: number }[] = []
+  // The speaker model sits next to the speech model; it is fetched first when missing.
+  const diarModel = process.env.TAI_SMOKE_DIAR ? new AsrModel(path.dirname(model.path), DIARIZATION_MODEL) : undefined
+  if (diarModel) await diarModel.ensure()
+  const socket = new LocalAsrSocket({ language, model, diarModel })
+  const finals: { text: string; speechFinal: boolean; channel: unknown; speaker: number | null; atMs: number }[] = []
   let partials = 0
   const workerErrors: string[] = []
   socket.on("error", (e: Error) => workerErrors.push(e.message))
   let firstPartialMs: number | null = null
-  socket.on("transcript", (e: { text: string; isFinal: boolean; speechFinal: boolean; channel?: unknown }) => {
-    if (e.isFinal) finals.push({ text: e.text, speechFinal: e.speechFinal, channel: e.channel, atMs: Date.now() - started })
+  socket.on("transcript", (e: { text: string; isFinal: boolean; speechFinal: boolean; channel?: unknown; speaker: number | null }) => {
+    if (e.isFinal) finals.push({ text: e.text, speechFinal: e.speechFinal, channel: e.channel, speaker: e.speaker, atMs: Date.now() - started })
     else {
       partials++
       if (firstPartialMs === null) firstPartialMs = Date.now() - started
@@ -896,8 +909,11 @@ async function asrSmoke(model: AsrModel, wav: string, language: string): Promise
     await sleep(1500)
     socket.close()
     await sleep(800)
+    const speakers = new Set(finals.map((f) => f.speaker).filter((s) => s !== null)).size
+    const wanted = diarModel ? Number(process.env.TAI_SMOKE_SPEAKERS || 2) : 0
     return {
-      ok: finals.length > 0,
+      ok: finals.length > 0 && speakers >= wanted,
+      speakers,
       readyMs,
       audioSeconds: +(pcm.length / 16000).toFixed(1),
       firstPartialMs: firstPartialMs === null ? null : firstPartialMs - (feedStart - started),

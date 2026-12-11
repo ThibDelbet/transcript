@@ -17,7 +17,7 @@ Les réponses passent par ta propre clé API : Claude par défaut, ou OpenAI, Op
 
 ## Prérequis
 
-- **macOS 13 ou plus récent**, Apple Silicon ou Intel. Windows et Linux se construisent aussi, mais le projet est testé sur Mac.
+- **macOS 13 ou plus récent**, Apple Silicon ou Intel, **ou Windows 10 ou 11** en 64 bits, voir [Sur Windows](#sur-windows). Linux se construit aussi, sans être testé.
 - **Node.js 22 ou plus récent**, avec npm.
 - **Une clé API Anthropic**, à créer sur [console.anthropic.com](https://console.anthropic.com).
 - **Environ 1 Go d'espace disque** pour les deux modèles locaux.
@@ -64,6 +64,41 @@ La barre d'outils apparaît en haut de l'écran. L'app n'a pas d'icône dans le 
 3. **Pour entendre l'autre côté de l'appel**, autorise « Enregistrement de l'écran et de l'audio système » dans Réglages Système, Confidentialité et sécurité. En développement, l'autorisation s'applique à Electron. Relance l'app après l'avoir donnée.
 4. **La clé de `.env.local` est relue à chaque démarrage.** Elle est ensuite chiffrée dans le trousseau macOS. Tu peux aussi la changer depuis le menu de la barre des menus, « Clé API… ».
 
+## Sur Windows
+
+À chaque push sur `main`, GitHub construit l'app sur une vraie machine Windows. Il teste ensuite l'app packagée : les fenêtres, les clics à la souris, la clé API, la transcription et la séparation des voix.
+
+**Installer l'app :**
+
+1. Sur GitHub, onglet **Actions**, workflow **Windows** : ouvre le dernier run réussi.
+2. En bas de la page, section **Artifacts**, télécharge **transcript-ai-windows**, puis décompresse-le.
+3. Lance `Transcript-AI-Setup-<version>.exe`. `Transcript-AI-<version>-portable.exe` fonctionne aussi, sans installation.
+
+L'app n'est pas signée, donc Windows affiche « Windows a protégé votre ordinateur ». Clique sur **Informations complémentaires**, puis **Exécuter quand même**.
+
+**Ta clé et ton CV.** Dans l'app installée, le bouton en forme de clé de la barre d'outils ouvre le formulaire de clé API. Pour ton CV, copie `profile.local.md` dans `%APPDATA%\Transcript AI\`, puis relance l'app. Ce dossier existe après le premier lancement : colle ce chemin dans la barre d'adresse de l'Explorateur. Un `.env.local` placé au même endroit est lu aussi.
+
+**Depuis les sources**, dans PowerShell, avec Git et Node.js 22 ou plus récent :
+
+```powershell
+git clone https://github.com/ThibDelbet/transcript.git transcript-ai
+cd transcript-ai\app
+npm install
+npm run fetch:asr
+copy .env.example .env.local
+npm run dev
+```
+
+La suite est la même que sur Mac. `npm run dist:win` construit l'installeur dans `app\release\`.
+
+**Ce qui change par rapport à macOS :**
+
+- **Les raccourcis** utilisent `Ctrl` au lieu de `Cmd`.
+- **L'icône de l'app** est dans la zone de notification, à côté de l'horloge, parfois derrière la flèche `^`. Un clic affiche la barre d'outils. Un clic droit ouvre le menu, avec « Clé API… » et le dossier des journaux.
+- **Le micro** : dans Paramètres Windows, Confidentialité et sécurité, Microphone, active « Autoriser les applications de bureau à accéder à votre microphone ».
+- **Le son de l'appel** ne demande aucune autorisation. L'app enregistre la sortie audio par défaut de Windows, même un casque.
+- **Le mode furtif** demande Windows 10 version 2004 ou plus récent.
+
 ## Utilisation
 
 Clique sur **Écouter**, puis laisse l'onglet **Réponses** ouvert. Chaque question entendue reçoit sa réponse, sous forme de carte : en haut, qui a posé la question et ce qu'il a dit, puis la réponse à lire. Chaque voix garde sa couleur, dans les réponses comme dans la transcription. Le bouton **Répondre**, en bas du panneau, répond tout de suite à la dernière phrase entendue.
@@ -77,7 +112,7 @@ Clique sur **Écouter**, puis laisse l'onglet **Réponses** ouvert. Chaque quest
 | `Cmd+Entrée` | Analyser l'écran |
 | `Cmd+flèches` | Déplacer la barre d'outils |
 
-`Cmd+Espace` peut entrer en conflit avec Spotlight. Quand une autre app a déjà pris un raccourci, le panneau le signale, et tu en choisis un autre dans `settings.json`.
+Sur Windows, `Ctrl` remplace `Cmd`. `Cmd+Espace` peut entrer en conflit avec Spotlight. Quand une autre app a déjà pris un raccourci, le panneau le signale, et tu en choisis un autre dans `settings.json`.
 
 Les réglages courants sont dans l'onglet **Paramètres** du panneau :
 
@@ -90,7 +125,7 @@ Pendant un vrai entretien, **porte un casque**. Sinon, le micro réentend l'inte
 
 ## Personnaliser
 
-**Ton profil.** `app/profile.local.md` remplit les notes de contexte au démarrage, quand elles sont vides. Pour les changer ensuite, modifie `prompts` dans `settings.json`, app fermée.
+**Ton profil.** `app/profile.local.md` remplit les notes de contexte au démarrage, quand elles sont vides. L'app installée le lit dans son dossier de données, à côté de `settings.json`. Pour les changer ensuite, modifie `prompts` dans `settings.json`, app fermée.
 
 **Les consignes.** La consigne par défaut est `DEFAULT_SYSTEM_PROMPT`, dans [app/shared/types.ts](app/shared/types.ts) : langue, domaine, style oral. Une fois enregistrée, elle vit aussi dans `settings.json`.
 
@@ -108,6 +143,8 @@ Pendant un vrai entretien, **porte un casque**. Sinon, le micro réentend l'inte
 | Journal | `~/Library/Application Support/Transcript AI/logs/transcript-ai.log` |
 | Transcriptions | `~/Documents/Transcript AI/`, un fichier `.txt` par séance, avec le rapport en tête |
 
+Sur Windows, les quatre premiers sont dans `%APPDATA%\Transcript AI\`, et les transcriptions dans `Documents\Transcript AI\`.
+
 Si tu utilisais l'ancienne version, « Meetingly Perso », son profil et son dossier de transcriptions sont renommés automatiquement au premier lancement.
 
 ## Tests et vérifications
@@ -122,6 +159,8 @@ Toutes les commandes se lancent depuis `app/` :
 | `npm run smoke:chat` | Un vrai aller-retour avec ta clé API |
 | `npm run smoke:listen` | Une vraie séance d'écoute, micro et audio système |
 
+Sur GitHub, le workflow **Windows** lance ces vérifications sur une vraie machine Windows, avec l'app packagée.
+
 ## Construire l'app
 
 ```sh
@@ -129,7 +168,7 @@ cd app
 npm run dist
 ```
 
-Le fichier `.dmg` arrive dans `app/release/`. Sans certificat de développeur Apple, l'app n'est pas signée : sur un autre Mac, il faut l'autoriser une fois dans Réglages Système, Confidentialité et sécurité, « Ouvrir quand même ». `npm run dist:win` construit la version Windows.
+Le fichier `.dmg` arrive dans `app/release/`. Sans certificat de développeur Apple, l'app n'est pas signée : sur un autre Mac, il faut l'autoriser une fois dans Réglages Système, Confidentialité et sécurité, « Ouvrir quand même ». La version Windows se construit sur Windows avec `npm run dist:win`, ou par GitHub : voir [Sur Windows](#sur-windows).
 
 Les icônes sont générées depuis `app/build/icon.svg` et `app/build/tray.svg` par `sh scripts/icons.sh`, qui a besoin de Google Chrome. Les traductions se régénèrent avec `node scripts/i18n.mjs extract`, puis `build`.
 
@@ -138,6 +177,7 @@ Les icônes sont générées depuis `app/build/icon.svg` et `app/build/tray.svg`
 - **« Ajoute ta clé API pour obtenir des réponses »** : la clé manque. Remplis `app/.env.local` ou passe par « Clé API… ».
 - **« api.anthropic.com rejected the API key »** : la clé est révoquée ou fausse. Remplace-la dans `app/.env.local`, puis relance l'app.
 - **Rien n'est transcrit de l'autre côté de l'appel** : l'autorisation d'enregistrement de l'audio système manque, ou l'app n'a pas été relancée après l'avoir donnée.
+- **Windows, depuis les sources : la transcription ne démarre pas** : installe le « Microsoft Visual C++ Redistributable » x64, sur le site de Microsoft, puis relance l'app. L'installeur construit par GitHub l'embarque déjà.
 - **Pour tout le reste**, le journal donne la cause : menu de la barre des menus, « Ouvrir le dossier des journaux ».
 
 Le fonctionnement interne est décrit dans [docs/architecture.md](docs/architecture.md).

@@ -43,5 +43,7 @@ export function createTray(windows: WindowManager, settings: SettingsStore, acti
   refresh()
   settings.onChange(refresh)
   tray.on("double-click", () => windows.centerMain())
+  // Windows: a left click on a notification-area icon opens its app; the menu is on the right click.
+  if (process.platform === "win32") tray.on("click", () => windows.centerMain())
   return tray
 }

@@ -3,7 +3,7 @@ import path from "node:path"
 import { EventEmitter } from "node:events"
 import type { EventChannel, EventMap } from "../../shared/ipc"
 import type { PanelTab, WindowKind, WindowsState } from "../../shared/types"
-import { MAIN_TOP_MARGIN, MOVE_STEP, PANEL_OVERLAP, WINDOW_SPECS } from "./config"
+import { MAIN_TOP_MARGIN, MOVE_STEP, PANEL_OVERLAP, UI_ZOOM, WINDOW_SPECS } from "./config"
 import { attachContextMenu } from "../copy"
 
 const KINDS: WindowKind[] = ["main", "chat"]
@@ -187,23 +187,26 @@ export class WindowManager extends EventEmitter {
     this.layoutChildren()
   }
 
-  private dragOrigin: { x: number; y: number } | null = null
+  private dragOrigin: { x: number; y: number; cursor: { x: number; y: number } } | null = null
 
   /**
    * The panel can't be moved on its own (it hangs under the toolbar), so dragging its header moves the toolbar,
-   * and the panel follows. Offsets are from where the pointer went down, so nothing accumulates.
+   * and the panel follows. The toolbar follows the cursor from where the drag started, read here in screen
+   * pixels: the renderer's own offsets are CSS pixels, which the page zoom makes smaller.
    */
-  dragMain(phase: "start" | "move" | "end", dx: number, dy: number): void {
+  dragMain(phase: "start" | "move" | "end"): void {
     const main = this.get("main")
     if (!main) return
     if (phase === "start") {
       const b = main.getBounds()
-      this.dragOrigin = { x: b.x, y: b.y }
+      this.dragOrigin = { x: b.x, y: b.y, cursor: screen.getCursorScreenPoint() }
       return
     }
     if (!this.dragOrigin) return
     if (phase === "move") {
-      main.setPosition(Math.round(this.dragOrigin.x + dx), Math.round(this.dragOrigin.y + dy))
+      const cursor = screen.getCursorScreenPoint()
+      const { x, y, cursor: start } = this.dragOrigin
+      main.setPosition(Math.round(x + cursor.x - start.x), Math.round(y + cursor.y - start.y))
       this.layoutChildren()
     } else {
       this.dragOrigin = null
@@ -220,13 +223,13 @@ export class WindowManager extends EventEmitter {
     this.layoutChildren()
   }
 
-  /** Resize a window to its content, within the spec bounds. */
+  /** Resize a window to its content (measured in CSS pixels, drawn UI_ZOOM larger), within the spec bounds. */
   fit(kind: WindowKind, width: number, height: number): void {
     const win = this.get(kind)
     if (!win) return
     const spec = WINDOW_SPECS[kind]
-    const w = clamp(Math.ceil(width), spec.minWidth, spec.maxWidth)
-    const h = clamp(Math.ceil(height), spec.minHeight, spec.maxHeight)
+    const w = clamp(Math.ceil(width * UI_ZOOM), spec.minWidth, spec.maxWidth)
+    const h = clamp(Math.ceil(height * UI_ZOOM), spec.minHeight, spec.maxHeight)
     const b = win.getBounds()
     if (Math.abs(b.width - w) < 2 && Math.abs(b.height - h) < 2) return
     if (kind === "main") {
@@ -272,8 +275,7 @@ export class WindowManager extends EventEmitter {
     const extra = kind === "chat" ? this.panelExtra : 0
     const win = new BrowserWindow({
       ...position,
-      width: spec.width + extra,
-      height: spec.height,
+      ...this.initialSize(kind),
       minWidth: spec.minWidth + extra,
       minHeight: spec.minHeight,
       maxWidth: spec.maxWidth + extra,
@@ -298,7 +300,8 @@ export class WindowManager extends EventEmitter {
         nodeIntegration: false,
         sandbox: true,
         spellcheck: false,
-        backgroundThrottling: false
+        backgroundThrottling: false,
+        zoomFactor: UI_ZOOM
       }
     })
     win.setMenuBarVisibility(false)
@@ -364,7 +367,7 @@ export class WindowManager extends EventEmitter {
       return { x: Math.round(area.x + (area.width - spec.width) / 2), y: area.y + MAIN_TOP_MARGIN }
     }
     const m = main.getBounds()
-    const size = this.get(kind)?.getBounds() ?? { width: spec.width + (kind === "chat" ? this.panelExtra : 0), height: spec.height }
+    const size = this.get(kind)?.getBounds() ?? this.initialSize(kind)
     if (spec.decorated) {
       // First placement of a normal window: centered on the toolbar's display.
       return {
@@ -378,6 +381,24 @@ export class WindowManager extends EventEmitter {
     return {
       x: Math.round(clamp(x, area.x, area.x + area.width - size.width)),
       y: Math.round(clamp(y, area.y, area.y + area.height - size.height))
+    }
+  }
+
+  /**
+   * A window's size when it is created. The panel is as large as its spec, but never taller than the room under the
+   * toolbar: on a small screen, or with a large Windows display scale, a taller panel would be pushed up over it.
+   */
+  private initialSize(kind: WindowKind): { width: number; height: number } {
+    const spec = WINDOW_SPECS[kind]
+    const extra = kind === "chat" ? this.panelExtra : 0
+    const main = this.get("main")
+    if (kind === "main" || spec.decorated || !main) return { width: spec.width + extra, height: spec.height }
+    const m = main.getBounds()
+    const area = screen.getDisplayMatching(m).workArea
+    const room = area.y + area.height - (m.y + m.height - PANEL_OVERLAP)
+    return {
+      width: clamp(area.width, spec.minWidth + extra, spec.width + extra),
+      height: clamp(room, spec.minHeight, spec.height)
     }
   }
 
