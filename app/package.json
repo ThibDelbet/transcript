@@ -1,0 +1,142 @@
+{
+  "name": "transcript-ai",
+  "productName": "Transcript AI",
+  "version": "1.0.0",
+  "description": "Desktop AI assistant for interviews and meetings: on-device live transcription with speaker separation, and answers to read out loud as soon as a question is asked.",
+  "main": "dist-electron/main.js",
+  "private": true,
+  "license": "Apache-2.0",
+  "author": "Thibault Delbet",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.electron.json --noEmit",
+    "test": "vitest run",
+    "smoke": "node scripts/smoke.mjs",
+    "dist": "vite build && electron-builder",
+    "dist:win": "vite build && electron-builder --win",
+    "smoke:chat": "node scripts/smoke.mjs chat",
+    "smoke:listen": "node scripts/smoke.mjs listen",
+    "fetch:asr": "node scripts/fetch-asr-native.mjs",
+    "smoke:asr": "node scripts/smoke.mjs asr"
+  },
+  "build": {
+    "appId": "com.thibaultdelbet.transcriptai",
+    "productName": "Transcript AI",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "dist-electron/**/*",
+      "package.json"
+    ],
+    "asar": true,
+    "extraResources": [
+      {
+        "from": "build/tray.png",
+        "to": "tray.png"
+      },
+      {
+        "from": "build/trayTemplate.png",
+        "to": "trayTemplate.png"
+      },
+      {
+        "from": "build/trayTemplate@2x.png",
+        "to": "trayTemplate@2x.png"
+      }
+    ],
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "icon": "build/icon.ico",
+      "extraResources": [
+        {
+          "from": "vendor/transcribe/win-${arch}",
+          "to": "transcribe"
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "shortcutName": "Transcript AI",
+      "uninstallDisplayName": "Transcript AI"
+    },
+    "mac": {
+      "category": "public.app-category.productivity",
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "icon": "build/icon-1024.png",
+      "artifactName": "Transcript-AI-${version}-${arch}.${ext}",
+      "hardenedRuntime": true,
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist",
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "Transcript AI transcribes your meetings from the microphone.",
+        "NSAudioCaptureUsageDescription": "Transcript AI can transcribe the other side of the call from system audio.",
+        "NSScreenCaptureUsageDescription": "Transcript AI can analyze what is on your screen when you ask it to.",
+        "LSUIElement": true
+      },
+      "extraResources": [
+        {
+          "from": "vendor/transcribe/mac-${arch}",
+          "to": "transcribe"
+        }
+      ]
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "icon": "build/icon-1024.png",
+      "artifactName": "Transcript-AI-${version}-${arch}.${ext}",
+      "category": "Office",
+      "maintainer": "Thibault Delbet",
+      "extraResources": [
+        {
+          "from": "vendor/transcribe/linux-${arch}",
+          "to": "transcribe"
+        }
+      ]
+    },
+    "asarUnpack": [
+      "node_modules/koffi/**"
+    ]
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.137.0",
+    "@fontsource-variable/plus-jakarta-sans": "^5.3.1",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "koffi": "^2.16.3",
+    "lucide-react": "^1.47.0",
+    "openai": "^7.17.0",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0",
+    "tailwind-merge": "^2.6.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.3",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.1.1",
+    "autoprefixer": "^10.6.1",
+    "electron": "^44.4.1",
+    "electron-builder": "^26.15.3",
+    "postcss": "^8.5.28",
+    "tailwindcss": "^3.4.17",
+    "typescript": "^5.9.3",
+    "vite": "^8.3.0",
+    "vite-plugin-electron": "^1.1.2",
+    "vitest": "^5.0.1"
+  }
+}

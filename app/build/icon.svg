@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Transcript AI: speech (the waveform) becoming text (the lines), with a spark for the AI. -->
+  <defs>
+    <linearGradient id="body" x1="0.15" y1="0" x2="0.85" y2="1">
+      <stop offset="0" stop-color="#1F3D73"/>
+      <stop offset="0.55" stop-color="#132447"/>
+      <stop offset="1" stop-color="#0A1328"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.28" cy="0.22" r="0.75">
+      <stop offset="0" stop-color="#38BDF8" stop-opacity="0.32"/>
+      <stop offset="1" stop-color="#38BDF8" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="wave" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#A5F3FC"/>
+      <stop offset="1" stop-color="#38BDF8"/>
+    </linearGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="125%">
+      <feDropShadow dx="0" dy="14" stdDeviation="18" flood-color="#000814" flood-opacity="0.45"/>
+    </filter>
+  </defs>
+  <g filter="url(#shadow)">
+    <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#body)"/>
+  </g>
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#glow)"/>
+  <rect x="101.5" y="101.5" width="821" height="821" rx="184.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.10" stroke-width="3"/>
+  <g fill="url(#wave)">
+    <rect x="226" y="452" width="48" height="120" rx="24"/>
+    <rect x="302" y="368" width="48" height="288" rx="24"/>
+    <rect x="378" y="300" width="48" height="424" rx="24"/>
+    <rect x="454" y="404" width="48" height="216" rx="24"/>
+  </g>
+  <g fill="#F0F9FF">
+    <rect x="556" y="370" width="242" height="48" rx="24"/>
+    <rect x="556" y="488" width="194" height="48" rx="24" fill-opacity="0.82"/>
+    <rect x="556" y="606" width="146" height="48" rx="24" fill-opacity="0.64"/>
+  </g>
+  <path d="M780 212 Q786 256 830 262 Q786 268 780 312 Q774 268 730 262 Q774 256 780 212 Z" fill="#FCD34D"/>
+</svg>

@@ -1,0 +1,16 @@
+node_modules/
+dist/
+dist-electron/
+release/
+*.log
+.env
+.env.*
+!.env.example
+.DS_Store
+.idea/
+.vscode/
+*.local
+app/vendor/transcribe/
+
+# Your background for the prompts (see app/profile.example.md)
+app/profile.local.md

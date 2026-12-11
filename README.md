@@ -1,0 +1,153 @@
+<p align="center"><img src="docs/logo.png" width="128" alt="Transcript AI"></p>
+
+<h1 align="center">Transcript AI</h1>
+
+<p align="center">L'assistant d'entretien qui écoute, transcrit et te souffle la réponse à dire, dès que la question est posée.</p>
+
+Transcript AI est une app de bureau Electron. Une petite barre d'outils reste au-dessus de tes fenêtres pendant un appel. L'app transcrit sur ton ordinateur ce que disent tes interlocuteurs et toi, sépare les voix, et affiche une réponse courte, rédigée pour être lue à voix haute.
+
+- **Transcription locale** avec NVIDIA Nemotron : l'audio ne quitte jamais l'ordinateur.
+- **Séparation des voix** avec NVIDIA Sortformer : « Intervenant 1 », « Intervenant 2 »…
+- **Réponse dès la fin de la question**, même si la personne enchaîne sans pause.
+- **Réponses à lire à l'oral** : une phrase d'accroche en gras, puis deux phrases courtes.
+- **Analyse de l'écran**, questions suggérées, rapport de réunion dans le fichier de la séance.
+- **Mode furtif** : les fenêtres n'apparaissent ni dans un partage d'écran ni dans une capture.
+
+Les réponses passent par ta propre clé API : Claude par défaut, ou OpenAI, OpenRouter, Ollama en local. Il n'y a ni compte ni serveur intermédiaire.
+
+## Prérequis
+
+- **macOS 13 ou plus récent**, Apple Silicon ou Intel. Windows et Linux se construisent aussi, mais le projet est testé sur Mac.
+- **Node.js 22 ou plus récent**, avec npm.
+- **Une clé API Anthropic**, à créer sur [console.anthropic.com](https://console.anthropic.com).
+- **Environ 1 Go d'espace disque** pour les deux modèles locaux.
+
+## Démarrer le projet
+
+```sh
+git clone <url-de-ton-depot> transcript-ai
+cd transcript-ai/app
+npm install
+npm run fetch:asr
+cp .env.example .env.local
+```
+
+`npm run fetch:asr` télécharge la bibliothèque native de transcription, [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp), dans `app/vendor/`. Cette étape ne se fait qu'une fois.
+
+Ouvre ensuite `app/.env.local` et colle ta clé :
+
+```sh
+ANTHROPIC_API_KEY=sk-ant-...
+CLAUDE_MODEL=claude-opus-5-5
+```
+
+Facultatif mais conseillé : décris-toi, pour que les réponses parlent de ton vrai parcours.
+
+```sh
+cp profile.example.md profile.local.md
+```
+
+Remplis `app/profile.local.md` avec ton CV et le poste visé. Comme `.env.local`, ce fichier reste sur ton ordinateur : git l'ignore.
+
+Lance l'app :
+
+```sh
+npm run dev
+```
+
+La barre d'outils apparaît en haut de l'écran. L'app n'a pas d'icône dans le Dock : elle vit dans la barre des menus.
+
+## Premier lancement
+
+1. **Les modèles se téléchargent tout seuls** en arrière-plan depuis Hugging Face : Nemotron, environ 560 Mo, puis Sortformer, environ 140 Mo. Le premier « Écouter » attend la fin du téléchargement.
+2. **macOS demande l'accès au micro** au premier « Écouter ». Accepte.
+3. **Pour entendre l'autre côté de l'appel**, autorise « Enregistrement de l'écran et de l'audio système » dans Réglages Système, Confidentialité et sécurité. En développement, l'autorisation s'applique à Electron. Relance l'app après l'avoir donnée.
+4. **La clé de `.env.local` est relue à chaque démarrage.** Elle est ensuite chiffrée dans le trousseau macOS. Tu peux aussi la changer depuis le menu de la barre des menus, « Clé API… ».
+
+## Utilisation
+
+Clique sur **Écouter**, puis laisse l'onglet **Réponses** ouvert. Chaque question entendue reçoit sa réponse, sous forme de carte : en haut, qui a posé la question et ce qu'il a dit, puis la réponse à lire. Chaque voix garde sa couleur, dans les réponses comme dans la transcription. Le bouton **Répondre**, en bas du panneau, répond tout de suite à la dernière phrase entendue.
+
+| Raccourci | Action |
+|---|---|
+| `Cmd+Espace` | Afficher et centrer la barre d'outils |
+| `Cmd+B` | Masquer ou afficher toutes les fenêtres |
+| `Cmd+L` | Écouter, mettre en pause, reprendre |
+| `Cmd+Maj+C` | Ouvrir ou fermer les réponses |
+| `Cmd+Entrée` | Analyser l'écran |
+| `Cmd+flèches` | Déplacer la barre d'outils |
+
+`Cmd+Espace` peut entrer en conflit avec Spotlight. Quand une autre app a déjà pris un raccourci, le panneau le signale, et tu en choisis un autre dans `settings.json`.
+
+Les réglages courants sont dans l'onglet **Paramètres** du panneau :
+
+- **Réponse automatique** : « Lorsqu'une question est posée », le réglage par défaut, ne répond qu'aux questions de l'autre côté de l'appel et ignore ton micro. « Après chaque pause » répond à toutes les phrases, y compris les tiennes : pratique pour tester seul en parlant dans le micro.
+- **Longueur des réponses** : Court, Moyen ou Automatique.
+- **Langue de la réunion** et **langue des réponses**, parmi 28 langues.
+- **Mode furtif**, activé par défaut.
+
+Pendant un vrai entretien, **porte un casque**. Sinon, le micro réentend l'interlocuteur par les haut-parleurs. L'app reconnaît cet écho et ne lui répond pas, mais il apparaît dans la transcription.
+
+## Personnaliser
+
+**Ton profil.** `app/profile.local.md` remplit les notes de contexte au démarrage, quand elles sont vides. Pour les changer ensuite, modifie `prompts` dans `settings.json`, app fermée.
+
+**Les consignes.** La consigne par défaut est `DEFAULT_SYSTEM_PROMPT`, dans [app/shared/types.ts](app/shared/types.ts) : langue, domaine, style oral. Une fois enregistrée, elle vit aussi dans `settings.json`.
+
+**Les raccourcis**, dans `settings.json`, à la clé `shortcuts`.
+
+**Un autre fournisseur d'IA** : menu de la barre des menus, « Clé API… ». Le formulaire propose Claude, OpenAI, OpenRouter et Ollama, ou n'importe quelle adresse compatible OpenAI. Une fois un autre fournisseur choisi, la clé Anthropic de `.env.local` ne le remplace plus au démarrage.
+
+## Où sont les fichiers
+
+| Quoi | Où, sur macOS |
+|---|---|
+| Réglages | `~/Library/Application Support/Transcript AI/settings.json` |
+| Réunions | `~/Library/Application Support/Transcript AI/meetings.json` |
+| Modèles locaux | `~/Library/Application Support/Transcript AI/models/` |
+| Journal | `~/Library/Application Support/Transcript AI/logs/transcript-ai.log` |
+| Transcriptions | `~/Documents/Transcript AI/`, un fichier `.txt` par séance, avec le rapport en tête |
+
+Si tu utilisais l'ancienne version, « Meetingly Perso », son profil et son dossier de transcriptions sont renommés automatiquement au premier lancement.
+
+## Tests et vérifications
+
+Toutes les commandes se lancent depuis `app/` :
+
+| Commande | Vérifie |
+|---|---|
+| `npm test` | Les tests unitaires |
+| `npm run typecheck` | Les types, interface et processus principal |
+| `npm run smoke` | Le vrai démarrage d'Electron et des deux fenêtres |
+| `npm run smoke:chat` | Un vrai aller-retour avec ta clé API |
+| `npm run smoke:listen` | Une vraie séance d'écoute, micro et audio système |
+
+## Construire l'app
+
+```sh
+cd app
+npm run dist
+```
+
+Le fichier `.dmg` arrive dans `app/release/`. Sans certificat de développeur Apple, l'app n'est pas signée : sur un autre Mac, il faut l'autoriser une fois dans Réglages Système, Confidentialité et sécurité, « Ouvrir quand même ». `npm run dist:win` construit la version Windows.
+
+Les icônes sont générées depuis `app/build/icon.svg` et `app/build/tray.svg` par `sh scripts/icons.sh`, qui a besoin de Google Chrome. Les traductions se régénèrent avec `node scripts/i18n.mjs extract`, puis `build`.
+
+## Dépannage
+
+- **« Ajoute ta clé API pour obtenir des réponses »** : la clé manque. Remplis `app/.env.local` ou passe par « Clé API… ».
+- **« api.anthropic.com rejected the API key »** : la clé est révoquée ou fausse. Remplace-la dans `app/.env.local`, puis relance l'app.
+- **Rien n'est transcrit de l'autre côté de l'appel** : l'autorisation d'enregistrement de l'audio système manque, ou l'app n'a pas été relancée après l'avoir donnée.
+- **Pour tout le reste**, le journal donne la cause : menu de la barre des menus, « Ouvrir le dossier des journaux ».
+
+Le fonctionnement interne est décrit dans [docs/architecture.md](docs/architecture.md).
+
+## Licence et origine
+
+Transcript AI est distribué sous licence Apache 2.0, voir [LICENSE](LICENSE). C'est une version modifiée de [Meetingly](https://github.com/iskandaryv/meetingly-ai), également sous Apache 2.0. Les comptes, les forfaits, le serveur relais et la transcription cloud de l'original ont été retirés.
+
+| Composant | Licence |
+|---|---|
+| [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp) | MIT |
+| NVIDIA Nemotron 3.5 ASR Streaming, transcription | NVIDIA OpenMDW 1.1 |
+| NVIDIA Streaming Sortformer 4spk v2.1, séparation des voix | NVIDIA Open Model License |

@@ -1,0 +1,121 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Every window is a transparent, frameless surface; the panel draws its own glass. */
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  background: transparent !important;
+  overflow: hidden;
+  color: rgb(255 255 255 / 0.92);
+  /* Bundled (offline): Plus Jakarta Sans, open and legible at the small sizes the panel uses. */
+  font-family: "Plus Jakarta Sans Variable", system-ui, sans-serif;
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+body[data-window="main"] #root {
+  width: max-content;
+}
+
+/* The night-blue surface of every window, lit from the top like the icon. */
+.glass {
+  @apply rounded-2xl border border-cyan-200/[0.12] bg-ink-900/[0.94] shadow-2xl shadow-black/60 backdrop-blur-xl;
+  background-image: linear-gradient(180deg, rgb(56 189 248 / 0.07), transparent 45%);
+}
+
+.drag {
+  -webkit-app-region: drag;
+}
+.no-drag,
+button,
+input,
+textarea,
+select,
+a {
+  -webkit-app-region: no-drag;
+}
+
+.selectable {
+  user-select: text;
+  cursor: text;
+}
+
+/* Thin scrollbars that stay out of the way. */
+.scroll {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 0.25) transparent;
+}
+.scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.scroll::-webkit-scrollbar-thumb {
+  background: rgb(255 255 255 / 0.25);
+  border-radius: 3px;
+}
+.scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* Rendered assistant text. */
+.md p {
+  margin: 0 0 0.5em;
+}
+.md p:last-child {
+  margin-bottom: 0;
+}
+.md ul,
+.md ol {
+  margin: 0 0 0.5em 1.1em;
+  list-style: disc;
+}
+.md ol {
+  list-style: decimal;
+}
+.md li {
+  margin: 0.15em 0;
+}
+.md code {
+  @apply rounded bg-cyan-300/10 px-1 py-0.5 font-mono text-[12px] text-cyan-100;
+}
+.md pre {
+  @apply my-2 overflow-x-auto rounded-lg border border-white/[0.08] bg-ink-950/80 p-3 font-mono text-[12px] leading-relaxed text-cyan-50/90;
+}
+.md pre code {
+  background: transparent;
+  padding: 0;
+  color: inherit;
+}
+.md strong {
+  @apply font-semibold text-white;
+}
+
+/* A spoken answer: the question as understood (quiet), the lead sentence to say first, then one sentence per line. */
+.md .gist {
+  @apply mb-1 text-[11px] font-medium leading-snug text-cyan-200/55;
+}
+.md .lead {
+  @apply mb-1.5 text-[14.5px] leading-snug text-white;
+}
+.md .lines {
+  @apply leading-snug text-slate-200/[0.88];
+}
+.md .lines > span {
+  display: block;
+}
+.md .lines > span + span {
+  margin-top: 0.45em;
+}
+
+input[type="password"],
+input[type="text"],
+input[type="search"],
+textarea,
+select {
+  color-scheme: dark;
+}
