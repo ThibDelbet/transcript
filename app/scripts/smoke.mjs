@@ -30,7 +30,7 @@ if (!line) {
   console.error(out)
   const reason = run.error ? `smoke: ${run.error.message}` : "smoke: no report produced"
   console.error(reason)
-  annotate(`${reason}\n${out.slice(-3000)}`)
+  annotate(`${reason}\n${out.slice(-6000)}`)
   process.exit(1)
 }
 const report = JSON.parse(line.slice(line.indexOf("{")))

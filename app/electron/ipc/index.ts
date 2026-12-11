@@ -154,8 +154,12 @@ export function registerIpc(deps: IpcDeps): void {
     if (!windows.isVisible("chat")) windows.showPanel("answers")
     const panel = windows.get("chat")
     const options: OpenDialogOptions = { title: t("Choose your CV"), properties: ["openFile"], filters: [{ name: "CV", extensions: CV_EXTENSIONS }] }
+    logger.info("profile", "asking for a CV file")
     const picked = panel ? await dialog.showOpenDialog(panel, options) : await dialog.showOpenDialog(options)
-    if (picked.canceled || !picked.filePaths[0]) return profile.state()
+    if (picked.canceled || !picked.filePaths[0]) {
+      logger.info("profile", "no CV file chosen")
+      return profile.state()
+    }
     return profile.importCv(picked.filePaths[0])
   })
   handle("profile:save", (_e, text) => {

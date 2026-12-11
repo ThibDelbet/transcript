@@ -415,13 +415,33 @@ async function hideSmoke(windows: WindowManager): Promise<Record<string, unknown
  */
 async function hardwareSmoke(windows: WindowManager): Promise<Record<string, unknown> & { ok: boolean }> {
   if (process.platform !== "win32") return { ok: true, skipped: "Windows only" }
-  const ps = (script: string) =>
+  // Every action is printed as it happens: when a run hangs, the smoke runner's timeout shows how far it got.
+  const started = Date.now()
+  const trace = (message: string) => console.log(`[smoke] hardware +${((Date.now() - started) / 1000).toFixed(1)}s ${message}`)
+  // No stdin (Windows PowerShell can wait for its end) and a deadline, so one stuck command can't stall the run.
+  const ps = (script: string, what: string) =>
     new Promise<string>((resolve) => {
-      const p = spawn("powershell.exe", ["-NoProfile", "-Command", script])
+      const p = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], { stdio: ["ignore", "pipe", "pipe"], windowsHide: true })
       let out = ""
+      const timer = setTimeout(() => {
+        trace(`${what}: PowerShell still running after 20 s, stopped`)
+        p.kill()
+      }, 20_000)
       p.stdout.on("data", (d) => (out += d))
-      p.on("close", () => resolve(out.trim()))
+      p.on("close", () => {
+        clearTimeout(timer)
+        resolve(out.trim())
+      })
     })
+  /** A script in a window's page, or null when the page doesn't answer within 5 s. */
+  const page = <T>(win: BrowserWindow, script: string, what: string): Promise<T | null> =>
+    Promise.race([
+      win.webContents.executeJavaScript(script) as Promise<T>,
+      sleep(5000).then(() => {
+        trace(`${what}: the page did not answer within 5 s`)
+        return null
+      })
+    ])
   const NATIVE = `Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public class H { [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT p); [DllImport("user32.dll")] public static extern void mouse_event(int f, int x, int y, int d, int e); [DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, int f, int e); public struct POINT { public int X; public int Y; } }';`
   const main = () => windows.get("main")!
   const where = async (title: string) => {
@@ -429,9 +449,11 @@ async function hardwareSmoke(windows: WindowManager): Promise<Record<string, unk
     const win = main()
     const b = win.getBounds()
     const scale = screen.getDisplayMatching(b).scaleFactor
-    const r = (await win.webContents.executeJavaScript(
-      `(() => { const b = [...document.querySelectorAll("button")].find((x) => (x.title || "").startsWith(${JSON.stringify(title)})); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } })()`
-    )) as { x: number; y: number } | null
+    const r = await page<{ x: number; y: number } | null>(
+      win,
+      `(() => { const b = [...document.querySelectorAll("button")].find((x) => (x.title || "").startsWith(${JSON.stringify(title)})); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } })()`,
+      `finding "${title}"`
+    )
     return r ? { x: Math.round((b.x + r.x * UI_ZOOM) * scale), y: Math.round((b.y + r.y * UI_ZOOM) * scale) } : null
   }
   const events: string[] = []
@@ -439,22 +461,33 @@ async function hardwareSmoke(windows: WindowManager): Promise<Record<string, unk
     const p = await where(title)
     if (!p) {
       events.push(`${title}: toolbar not on screen, not clicked`)
+      trace(`${title}: toolbar not on screen, not clicked`)
       return false
     }
-    await main().webContents.executeJavaScript(
-      `window.__ev = []; if (!window.__hooked) { window.__hooked = true; for (const t of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) addEventListener(t, () => window.__ev.push(t), true) }`
+    trace(`click "${title}" at ${p.x},${p.y}, toolbar at ${JSON.stringify(main().getBounds())}`)
+    await page(
+      main(),
+      `window.__ev = []; if (!window.__hooked) { window.__hooked = true; for (const t of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) addEventListener(t, () => window.__ev.push(t), true) }`,
+      "hooking the toolbar's mouse events"
     )
-    await ps(`${NATIVE} [H]::SetCursorPos(${p.x}, ${p.y}) | Out-Null; Start-Sleep -Milliseconds 150; [H]::mouse_event(2, 0, 0, 0, 0); Start-Sleep -Milliseconds 80; [H]::mouse_event(4, 0, 0, 0, 0)`)
+    await ps(`${NATIVE} [H]::SetCursorPos(${p.x}, ${p.y}) | Out-Null; Start-Sleep -Milliseconds 150; [H]::mouse_event(2, 0, 0, 0, 0); Start-Sleep -Milliseconds 80; [H]::mouse_event(4, 0, 0, 0, 0)`, `click "${title}"`)
     await sleep(200)
-    events.push(`${title}: toolbar page got [${((await main().webContents.executeJavaScript("window.__ev")) as string[]).join(", ")}]`)
+    const got = `${title}: toolbar page got [${((await page<string[]>(main(), "window.__ev", "reading the toolbar's mouse events")) ?? ["no answer"]).join(", ")}]`
+    events.push(got)
+    trace(got)
     return true
   }
-  const ctrlB = () => ps(`${NATIVE} [H]::keybd_event(0x11, 0, 0, 0); Start-Sleep -Milliseconds 40; [H]::keybd_event(0x42, 0, 0, 0); Start-Sleep -Milliseconds 60; [H]::keybd_event(0x42, 0, 2, 0); [H]::keybd_event(0x11, 0, 2, 0)`)
-  const saved = await ps(`${NATIVE} $p = New-Object H+POINT; [H]::GetCursorPos([ref]$p) | Out-Null; "$($p.X) $($p.Y)"`)
+  const ctrlB = () => {
+    trace("Ctrl+B")
+    return ps(`${NATIVE} [H]::keybd_event(0x11, 0, 0, 0); Start-Sleep -Milliseconds 40; [H]::keybd_event(0x42, 0, 0, 0); Start-Sleep -Milliseconds 60; [H]::keybd_event(0x42, 0, 2, 0); [H]::keybd_event(0x11, 0, 2, 0)`, "Ctrl+B")
+  }
+  const saved = await ps(`${NATIVE} $p = New-Object H+POINT; [H]::GetCursorPos([ref]$p) | Out-Null; "$($p.X) $($p.Y)"`, "reading the cursor")
+  trace(`cursor at ${saved}`)
   const steps: string[] = []
   const problems: string[] = []
   const check = (label: string, ok: boolean) => {
     steps.push(`${ok ? "ok  " : "FAIL"} ${label}`)
+    trace(`${ok ? "ok  " : "FAIL"} ${label}`)
     if (!ok) problems.push(label)
   }
   /** Toolbar showing, panel closed, whatever happened before. */
@@ -470,8 +503,8 @@ async function hardwareSmoke(windows: WindowManager): Promise<Record<string, unk
   //   shift-key  a real Shift press, nothing else
   //   drag       drag the panel's header with the real mouse: the toolbar and the panel move together
   const plan = process.env.HW_PLAN || "click-key"
-  const realKey = (vk: number) => ps(`${NATIVE} [H]::keybd_event(${vk}, 0, 0, 0); Start-Sleep -Milliseconds 60; [H]::keybd_event(${vk}, 0, 2, 0)`)
-  const ctrlKey = (vk: number) => ps(`${NATIVE} [H]::keybd_event(0x11, 0, 0, 0); Start-Sleep -Milliseconds 40; [H]::keybd_event(${vk}, 0, 0, 0); Start-Sleep -Milliseconds 60; [H]::keybd_event(${vk}, 0, 2, 0); [H]::keybd_event(0x11, 0, 2, 0)`)
+  const realKey = (vk: number) => ps(`${NATIVE} [H]::keybd_event(${vk}, 0, 0, 0); Start-Sleep -Milliseconds 60; [H]::keybd_event(${vk}, 0, 2, 0)`, `key ${vk}`)
+  const ctrlKey = (vk: number) => ps(`${NATIVE} [H]::keybd_event(0x11, 0, 0, 0); Start-Sleep -Milliseconds 40; [H]::keybd_event(${vk}, 0, 0, 0); Start-Sleep -Milliseconds 60; [H]::keybd_event(${vk}, 0, 2, 0); [H]::keybd_event(0x11, 0, 2, 0)`, `Ctrl+key ${vk}`)
   steps.push(`plan: ${plan}`)
   if (plan === "drag") {
     try {
@@ -505,7 +538,7 @@ async function hardwareSmoke(windows: WindowManager): Promise<Record<string, unk
           y: Math.round(sign * Math.max(0, Math.min(90, roomY - 10)) * scale)
         }
         const moves = Array.from({ length: 12 }, (_, i) => `[H]::SetCursorPos(${Math.round(from.x + (by.x * (i + 1)) / 12)}, ${Math.round(from.y + (by.y * (i + 1)) / 12)}) | Out-Null; Start-Sleep -Milliseconds 25;`).join(" ")
-        await ps(`${NATIVE} [H]::SetCursorPos(${from.x}, ${from.y}) | Out-Null; Start-Sleep -Milliseconds 150; [H]::mouse_event(2, 0, 0, 0, 0); Start-Sleep -Milliseconds 80; ${moves} Start-Sleep -Milliseconds 120; [H]::mouse_event(4, 0, 0, 0, 0)`)
+        await ps(`${NATIVE} [H]::SetCursorPos(${from.x}, ${from.y}) | Out-Null; Start-Sleep -Milliseconds 150; [H]::mouse_event(2, 0, 0, 0, 0); Start-Sleep -Milliseconds 80; ${moves} Start-Sleep -Milliseconds 120; [H]::mouse_event(4, 0, 0, 0, 0)`, `drag round ${round}`)
         await sleep(700)
         const after = { main: main().getBounds(), panel: panel.getBounds() }
         const moved = { x: after.main.x - before.main.x, y: after.main.y - before.main.y }
@@ -520,7 +553,7 @@ async function hardwareSmoke(windows: WindowManager): Promise<Record<string, unk
       }
     } finally {
       const [x, y] = saved.split(" ").map(Number)
-      if (Number.isFinite(x) && Number.isFinite(y)) await ps(`${NATIVE} [H]::SetCursorPos(${x}, ${y}) | Out-Null`)
+      if (Number.isFinite(x) && Number.isFinite(y)) await ps(`${NATIVE} [H]::SetCursorPos(${x}, ${y}) | Out-Null`, "putting the cursor back")
     }
     return { ok: problems.length === 0, steps, events }
   }
@@ -574,7 +607,7 @@ async function hardwareSmoke(windows: WindowManager): Promise<Record<string, unk
     }
   } finally {
     const [x, y] = saved.split(" ").map(Number)
-    if (Number.isFinite(x) && Number.isFinite(y)) await ps(`${NATIVE} [H]::SetCursorPos(${x}, ${y}) | Out-Null`)
+    if (Number.isFinite(x) && Number.isFinite(y)) await ps(`${NATIVE} [H]::SetCursorPos(${x}, ${y}) | Out-Null`, "putting the cursor back")
   }
   return { ok: problems.length === 0, steps, events }
 }
