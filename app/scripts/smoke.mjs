@@ -28,9 +28,19 @@ const out = `${run.stdout ?? ""}\n${run.stderr ?? ""}`
 const line = out.split("\n").find((l) => l.includes("SMOKE_REPORT"))
 if (!line) {
   console.error(out)
-  console.error(run.error ? `smoke: ${run.error.message}` : "smoke: no report produced")
+  const reason = run.error ? `smoke: ${run.error.message}` : "smoke: no report produced"
+  console.error(reason)
+  annotate(`${reason}\n${out.slice(-3000)}`)
   process.exit(1)
 }
 const report = JSON.parse(line.slice(line.indexOf("{")))
 console.log(JSON.stringify(report, null, 2))
+if (!report.ok) annotate(JSON.stringify(report).slice(0, 6000))
 process.exit(report.ok ? 0 : 1)
+
+/** On GitHub Actions, a failure also shows on the run's page, as an annotation. */
+function annotate(text) {
+  if (process.env.GITHUB_ACTIONS !== "true") return
+  const escaped = text.replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A")
+  console.log(`::error title=Smoke test ${process.argv[2] || "windows"} failed::${escaped}`)
+}

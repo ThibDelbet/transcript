@@ -477,9 +477,9 @@ async function hardwareSmoke(windows: WindowManager): Promise<Record<string, unk
         }
         const pb = panel.getBounds()
         const scale = screen.getDisplayMatching(pb).scaleFactor
-        // An empty spot in the header: right of the tabs, left of the buttons, and nothing clickable under it.
+        // An empty spot in the header: the middle of its widest stretch with nothing clickable under it.
         const spot = (await panel.webContents.executeJavaScript(
-          `(() => { const h = document.querySelector("header"); if (!h) return null; const r = h.getBoundingClientRect(); const x = r.x + r.width * 0.5, y = r.y + r.height / 2; const el = document.elementFromPoint(x, y); return el && !el.closest("button, select, input, a, label") ? { x, y } : null })()`
+          `(() => { const h = document.querySelector("header"); if (!h) return null; const r = h.getBoundingClientRect(); const y = r.y + r.height / 2; let best = null, start = null; for (let x = r.x + 2; x <= r.right - 2; x += 2) { const el = document.elementFromPoint(x, y); const free = Boolean(el) && h.contains(el) && !el.closest("button, select, input, a, label, nav"); if (free && start === null) start = x; if ((!free || x + 2 > r.right - 2) && start !== null) { const end = free ? x : x - 2; if (!best || end - start > best.end - best.start) best = { start, end }; start = null } } return best && best.end - best.start >= 24 ? { x: (best.start + best.end) / 2, y } : null })()`
         )) as { x: number; y: number } | null
         check(`round ${round}: an empty spot in the panel header`, Boolean(spot))
         if (!spot) continue
