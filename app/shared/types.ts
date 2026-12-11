@@ -161,7 +161,8 @@ export const DEFAULT_SHORTCUTS: Shortcuts = {
   toggleAll: "CommandOrControl+B",
   listen: "CommandOrControl+L",
   chat: "CommandOrControl+Shift+C",
-  screenshot: "CommandOrControl+Enter",
+  // Screen analysis has no button and no shortcut: a key set in settings.json brings it back.
+  screenshot: "",
   moveLeft: "CommandOrControl+Left",
   moveRight: "CommandOrControl+Right",
   moveUp: "CommandOrControl+Up",
@@ -183,7 +184,9 @@ export const LEGACY_DEFAULT_SHORTCUTS: Shortcuts = {
 
 /** Later defaults that were replaced; a saved value still equal to one of these follows the current default. */
 export const RETIRED_DEFAULT_SHORTCUTS: Partial<Shortcuts> = {
-  chat: "CommandOrControl+C"
+  chat: "CommandOrControl+C",
+  // Ctrl+Enter took the key from every other app (sending a message, for one) for a feature nobody used.
+  screenshot: "CommandOrControl+Enter"
 }
 
 export const SHORTCUT_LABELS: Record<ShortcutAction, string> = {

@@ -40,6 +40,8 @@ export interface InvokeMap {
   "windows:drag": (step: { phase: "start" | "move" | "end" }) => void
   /** Show the last saved transcript (.txt) in the file manager, or the transcripts folder when there is none. */
   "transcripts:reveal": () => void
+  /** The whole conversation to the clipboard: the session going on, else the last one saved. False: nothing to copy. */
+  "transcripts:copy": () => boolean
   "app:quit": () => void
   /** Reveal the log file in the OS file manager. */
   "app:open-logs": () => void
@@ -129,6 +131,7 @@ export const INVOKE_CHANNELS: InvokeChannel[] = [
   "windows:fit",
   "windows:drag",
   "transcripts:reveal",
+  "transcripts:copy",
   "app:quit",
   "app:open-logs",
   "app:log",

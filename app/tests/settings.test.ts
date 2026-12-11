@@ -163,6 +163,15 @@ describe("shortcuts", () => {
     expect(shortcuts.moveLeft).toBe("CommandOrControl+Left")
     expect(shortcuts.listen).toBe("Shift+F9")
   })
+
+  it("turns off the screen analysis shortcut left on a default, and keeps one chosen by hand", () => {
+    for (const [saved, expected] of [["CommandOrControl+Enter", ""], ["CommandOrControl+Alt+Enter", ""], ["Alt+S", "Alt+S"]]) {
+      const file = tmpFile()
+      fs.writeFileSync(file, JSON.stringify({ shortcuts: { screenshot: saved } }))
+      expect(new SettingsStore(file).get().shortcuts.screenshot).toBe(expected)
+    }
+    expect(new SettingsStore(tmpFile()).get().shortcuts.screenshot).toBe("")
+  })
 })
 
 describe("logger", () => {

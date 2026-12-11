@@ -108,7 +108,8 @@ La clé est chiffrée dans le trousseau du système, voir `electron/services/sec
 ## Autres fonctions
 
 - **Questions suggérées**, `electron/services/suggestions.ts` : pendant l'écoute, si le réglage est actif.
-- **Analyse d'écran** : une capture envoyée au modèle avec le même message système.
+- **Analyse d'écran** : désactivée, sans bouton ni raccourci. Un raccourci `screenshot` dans `settings.json` la réactive : une capture part au modèle avec le même message système.
+- **Copie de la conversation** : le bouton « Copier » de l'onglet Transcription appelle `transcripts:copy`. Le processus principal copie la séance en cours, ou la dernière réunion enregistrée, une ligne par tour de parole, mise en forme par `shared/conversation.ts`.
 - **Rapport de réunion**, `electron/services/reports.ts` : après « Terminer », un résumé est généré puis ajouté en tête du fichier `.txt` de la séance, par `electron/services/transcriptFiles.ts`.
 - **Rendu des réponses**, `src/lib/markdown.ts` : un Markdown réduit et sûr, avec une légende discrète, une phrase d'accroche et une ligne par phrase.
 

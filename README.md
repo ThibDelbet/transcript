@@ -11,7 +11,7 @@ Transcript AI est une app de bureau Electron. Une petite barre d'outils reste au
 - **Réponse dès la fin de la question**, même si la personne enchaîne sans pause.
 - **Réponses à lire à l'oral** : une phrase d'accroche en gras, puis deux phrases courtes.
 - **Ton CV en un clic** : l'IA en tire ton profil, et les réponses parlent de ton vrai parcours.
-- **Analyse de l'écran**, questions suggérées, rapport de réunion dans le fichier de la séance.
+- **Questions suggérées**, et rapport de réunion dans le fichier de la séance.
 - **Mode furtif** : les fenêtres n'apparaissent ni dans un partage d'écran ni dans une capture.
 
 Les réponses passent par ta propre clé API : Claude par défaut, ou OpenAI, OpenRouter, Ollama en local. Il n'y a ni compte ni serveur intermédiaire.
@@ -105,13 +105,14 @@ La suite est la même que sur Mac. `npm run dist:win` construit l'installeur dan
 
 Clique sur **Écouter**, puis laisse l'onglet **Réponses** ouvert. Chaque question entendue reçoit sa réponse, sous forme de carte : en haut, qui a posé la question et ce qu'il a dit, puis la réponse à lire. Chaque voix garde sa couleur, dans les réponses comme dans la transcription. Le bouton **Répondre**, en bas du panneau, répond tout de suite à la dernière phrase entendue.
 
+Dans l'onglet **Transcription**, le bouton **Copier** copie toute la conversation, avec qui a dit quoi. Une fois l'écoute arrêtée, il copie la dernière conversation.
+
 | Raccourci | Action |
 |---|---|
 | `Cmd+Espace` | Afficher et centrer la barre d'outils |
 | `Cmd+B` | Masquer ou afficher toutes les fenêtres |
 | `Cmd+L` | Écouter, mettre en pause, reprendre |
 | `Cmd+Maj+C` | Ouvrir ou fermer les réponses |
-| `Cmd+Entrée` | Analyser l'écran |
 | `Cmd+flèches` | Déplacer la barre d'outils |
 
 Sur Windows, `Ctrl` remplace `Cmd`. `Cmd+Espace` peut entrer en conflit avec Spotlight. Quand une autre app a déjà pris un raccourci, le panneau le signale, et tu en choisis un autre dans `settings.json`.

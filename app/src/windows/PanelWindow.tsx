@@ -403,9 +403,6 @@ function Answers({ listening, handsFree, onShowProfile }: { listening: boolean; 
           send(input)
         }}
       >
-        <Button type="button" variant="ghost" size="icon-sm" className="rounded-full" title={t("Analyze my screen")} disabled={busy} onClick={() => void api.invoke("chat:screenshot").catch(() => {})}>
-          <ScanText className="h-3.5 w-3.5" />
-        </Button>
         <div className="relative min-w-0 flex-1">
           <input
             ref={inputRef}
@@ -816,19 +813,18 @@ function Transcript(props: {
 }) {
   const { status, connected, source, notice, lines, interim, onSource, deviceId, onDevice, suggestions, onSuggestions } = props
   const ref = useRef<HTMLDivElement>(null)
-  const [copied, setCopied] = useState(false)
+  const [copied, setCopied] = useState<"copied" | "empty" | null>(null)
   const live = [interim.them, interim.you, interim.other].filter(Boolean).join(" ")
   useEffect(() => {
     ref.current?.scrollTo({ top: ref.current.scrollHeight })
   }, [lines.length, live])
 
   const turns = toTurns(lines)
-  const text = turns.map((turn) => (turn.tone ? `${turn.tone.label}: ${turn.texts.join(" ")}` : turn.texts.join(" "))).join("\n")
+  // The whole conversation, from the main process: the one going on, else the last one saved.
   const copy = async () => {
-    if (await copyText(text)) {
-      setCopied(true)
-      setTimeout(() => setCopied(false), 1200)
-    }
+    const done = await api.invoke("transcripts:copy").catch(() => false)
+    setCopied(done ? "copied" : "empty")
+    setTimeout(() => setCopied(null), 1500)
   }
 
   return (
@@ -849,7 +845,7 @@ function Transcript(props: {
             const words = interim[side]
             return words ? <TurnView key={`live-${side}`} turn={{ side, tone: null, texts: [words] }} live /> : null
           })}
-          {!text && !live && <p className="text-slate-500">{connected ? t("Listening…") : t("Starting…")}</p>}
+          {turns.length === 0 && !live && <p className="text-slate-500">{connected ? t("Listening…") : t("Starting…")}</p>}
         </div>
       )}
       <div className="flex items-center gap-1 border-t border-cyan-100/[0.08] p-2">
@@ -864,8 +860,15 @@ function Transcript(props: {
           {t("Suggestions")}
           <Toggle size="sm" checked={suggestions} onChange={onSuggestions} label={t("Suggested questions")} />
         </label>
-        <Button variant="ghost" size="icon-sm" className="rounded-full" onClick={copy} disabled={!text} title={t("Copy transcript")}>
-          {copied ? <Check className="h-3.5 w-3.5 text-emerald-300" /> : <Copy className="h-3.5 w-3.5" />}
+        <Button
+          variant="secondary"
+          size="sm"
+          className="h-7 shrink-0 rounded-full px-2.5 text-[11.5px]"
+          onClick={() => void copy()}
+          title={status === "idle" ? t("Copy the last conversation") : t("Copy the whole conversation")}
+        >
+          {copied === "copied" ? <Check className="h-3.5 w-3.5 text-emerald-300" /> : <Copy className="h-3.5 w-3.5" />}
+          {copied === "copied" ? t("Copied") : copied === "empty" ? t("Nothing to copy") : t("Copy")}
         </Button>
       </div>
     </>

@@ -1,5 +1,7 @@
 import { segmentLabel, type Channel } from "@shared/types"
-import { t } from "@shared/i18n"
+import { speakerText } from "@shared/conversation"
+
+export { speakerText }
 
 /** How a speaker shows: name, and the colour that follows them through the answers and the transcript. */
 export interface SpeakerTone {
@@ -18,12 +20,6 @@ const VOICES = [
 ]
 const YOU = { dot: "bg-emerald-300", text: "text-emerald-200", bar: "border-l-emerald-300/70" }
 const OTHER = { dot: "bg-slate-400", text: "text-slate-300", bar: "border-l-slate-400/60" }
-
-/** Speaker labels stay English as data (the model and saved meetings read them); translate them on screen. */
-export function speakerText(label: string): string {
-  const numbered = label.match(/^Speaker (\d+)$/)
-  return numbered ? t("Speaker {n}", { n: numbered[1] }) : t(label)
-}
 
 export function speakerTone(who: { channel?: Channel | null; speaker: number | null }): SpeakerTone {
   const label = speakerText(segmentLabel(who) || "Them")

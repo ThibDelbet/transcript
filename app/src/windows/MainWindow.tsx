@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Captions, Check, EyeOff, FileUser, KeyRound, LoaderCircle, MessagesSquare, Mic, Pause, Play, Power, ScanText, SlidersHorizontal, X } from "lucide-react"
+import { Captions, Check, EyeOff, FileUser, KeyRound, LoaderCircle, MessagesSquare, Mic, Pause, Play, Power, SlidersHorizontal, X } from "lucide-react"
 import { DEFAULT_SHORTCUTS, profileOf } from "@shared/types"
 import { t } from "@shared/i18n"
 import { api, shortcutLabel } from "@/lib/api"
@@ -47,11 +47,6 @@ export function MainWindow() {
       const meeting = await api.invoke("session:finish")
       if (!meeting) return
       await api.invoke("transcripts:reveal")
-    })
-  const screenshot = () =>
-    run(async () => {
-      await api.invoke("panel:show", "answers")
-      await api.invoke("chat:screenshot")
     })
   const showing = (tab: PanelTab) => windows.chat && windows.panelTab === tab
 
@@ -112,9 +107,6 @@ export function MainWindow() {
 
         <ToolButton active={showing("answers")} onClick={() => api.invoke("panel:toggle", "answers")} title={t("Answers and chat ({shortcut})", { shortcut: shortcutLabel(KEYS.chat) })}>
           <MessagesSquare className="h-4 w-4" />
-        </ToolButton>
-        <ToolButton onClick={screenshot} title={t("Analyze screen ({shortcut})", { shortcut: shortcutLabel(KEYS.screenshot) })}>
-          <ScanText className="h-4 w-4" />
         </ToolButton>
         {/* Settings for the next meeting open in the panel. */}
         <ToolButton active={showing("settings")} onClick={() => api.invoke("panel:toggle", "settings")} title={t("Settings")}>

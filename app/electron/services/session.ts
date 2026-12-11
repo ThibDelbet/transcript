@@ -103,6 +103,11 @@ export class RecordingSession extends EventEmitter {
     return formatTranscript(this.segments)
   }
 
+  /** What was said so far in this session, line by line with its speaker. */
+  conversation(): TranscriptSegment[] {
+    return this.segments.map((s) => ({ ...s }))
+  }
+
   getLastUtterance(): Utterance | null {
     return this.lastUtterance
   }

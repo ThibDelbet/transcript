@@ -1,4 +1,4 @@
-import { app, dialog, ipcMain, shell, type IpcMainInvokeEvent, type OpenDialogOptions } from "electron"
+import { app, clipboard, dialog, ipcMain, shell, type IpcMainInvokeEvent, type OpenDialogOptions } from "electron"
 import type { InvokeChannel, InvokeMap } from "../../shared/ipc"
 import type { ChatService } from "../services/chat"
 import { CV_EXTENSIONS } from "../services/cv"
@@ -12,6 +12,7 @@ import type { SettingsStore } from "../services/settings"
 import type { SuggestionService } from "../services/suggestions"
 import { suggestionsVisible } from "../../shared/types"
 import { t } from "../../shared/i18n"
+import { conversationToCopy } from "../../shared/conversation"
 import { SUGGESTIONS_EXTRA } from "../windows/config"
 import type { WindowManager } from "../windows/WindowManager"
 import { rendererSettingsPatch, trustedFrame } from "./guard"
@@ -89,6 +90,12 @@ export function registerIpc(deps: IpcDeps): void {
     windows.dragMain(step.phase)
   })
   handle("transcripts:reveal", () => transcripts.reveal())
+  handle("transcripts:copy", () => {
+    const text = conversationToCopy(session.conversation(), meetings.list())
+    if (!text) return false
+    clipboard.writeText(text)
+    return true
+  })
   handle("app:quit", () => app.quit())
   handle("app:open-logs", () => {
     shell.showItemInFolder(logger.file)
