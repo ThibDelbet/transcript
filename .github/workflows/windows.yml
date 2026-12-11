@@ -2,7 +2,8 @@ name: Windows
 
 # On a real Windows machine: typecheck and tests, the app in development, then the installers, and the packaged app as
 # a user gets it: both windows, hiding and showing them with the real mouse and keyboard, dragging, copying, the API key
-# form, and on-device transcription with speaker separation on a two-voice dialog spoken by Windows' own voices.
+# form, a CV becoming the profile, and on-device transcription with speaker separation on a two-voice dialog spoken by
+# Windows' own voices.
 # The installers and screenshots of the packaged app are on the run's page, under Artifacts.
 
 on:
@@ -69,6 +70,8 @@ jobs:
         run: node scripts/smoke.mjs copy
       - name: Packaged app, adding an API key
         run: node scripts/smoke.mjs ownkey
+      - name: Packaged app, adding a CV
+        run: node scripts/smoke.mjs profile
       - name: Packaged app, screenshots
         run: node scripts/smoke.mjs shots
 

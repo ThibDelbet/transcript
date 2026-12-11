@@ -10,6 +10,7 @@ Transcript AI est une app de bureau Electron. Une petite barre d'outils reste au
 - **Séparation des voix** avec NVIDIA Sortformer : « Intervenant 1 », « Intervenant 2 »…
 - **Réponse dès la fin de la question**, même si la personne enchaîne sans pause.
 - **Réponses à lire à l'oral** : une phrase d'accroche en gras, puis deux phrases courtes.
+- **Ton CV en un clic** : l'IA en tire ton profil, et les réponses parlent de ton vrai parcours.
 - **Analyse de l'écran**, questions suggérées, rapport de réunion dans le fichier de la séance.
 - **Mode furtif** : les fenêtres n'apparaissent ni dans un partage d'écran ni dans une capture.
 
@@ -41,13 +42,13 @@ ANTHROPIC_API_KEY=sk-ant-...
 CLAUDE_MODEL=claude-opus-5-5
 ```
 
-Facultatif mais conseillé : décris-toi, pour que les réponses parlent de ton vrai parcours.
+Ton CV s'ajoute ensuite dans l'app, voir [Premier lancement](#premier-lancement). Tu peux aussi l'écrire dans un fichier, que git ignore comme `.env.local` :
 
 ```sh
 cp profile.example.md profile.local.md
 ```
 
-Remplis `app/profile.local.md` avec ton CV et le poste visé. Comme `.env.local`, ce fichier reste sur ton ordinateur : git l'ignore.
+`app/profile.local.md` remplit ton profil au démarrage, quand il est vide.
 
 Lance l'app :
 
@@ -63,6 +64,7 @@ La barre d'outils apparaît en haut de l'écran. L'app n'a pas d'icône dans le 
 2. **macOS demande l'accès au micro** au premier « Écouter ». Accepte.
 3. **Pour entendre l'autre côté de l'appel**, autorise « Enregistrement de l'écran et de l'audio système » dans Réglages Système, Confidentialité et sécurité. En développement, l'autorisation s'applique à Electron. Relance l'app après l'avoir donnée.
 4. **La clé de `.env.local` est relue à chaque démarrage.** Elle est ensuite chiffrée dans le trousseau macOS. Tu peux aussi la changer depuis le menu de la barre des menus, « Clé API… ».
+5. **Ajoute ton CV**, avec le bouton « Ajouter ton CV » au centre des réponses, ou celui de la barre d'outils marqué d'une pastille jaune. Choisis un PDF, un fichier Word ou un fichier texte. L'IA en tire ton profil : expériences, projets, compétences, sans tes coordonnées. Chaque réponse s'appuie dessus. Sans clé API, le texte du CV sert tel quel.
 
 ## Sur Windows
 
@@ -76,7 +78,7 @@ La barre d'outils apparaît en haut de l'écran. L'app n'a pas d'icône dans le 
 
 L'app n'est pas signée, donc Windows affiche « Windows a protégé votre ordinateur ». Clique sur **Informations complémentaires**, puis **Exécuter quand même**.
 
-**Ta clé et ton CV.** Dans l'app installée, le bouton en forme de clé de la barre d'outils ouvre le formulaire de clé API. Pour ton CV, copie `profile.local.md` dans `%APPDATA%\Transcript AI\`, puis relance l'app. Ce dossier existe après le premier lancement : colle ce chemin dans la barre d'adresse de l'Explorateur. Un `.env.local` placé au même endroit est lu aussi.
+**Ta clé et ton CV** s'ajoutent dans l'app. Au premier lancement, la barre d'outils affiche deux boutons marqués d'une pastille jaune : la clé ouvre le formulaire de clé API, le CV ouvre le choix du fichier.
 
 **Depuis les sources**, dans PowerShell, avec Git et Node.js 22 ou plus récent :
 
@@ -125,7 +127,7 @@ Pendant un vrai entretien, **porte un casque**. Sinon, le micro réentend l'inte
 
 ## Personnaliser
 
-**Ton profil.** `app/profile.local.md` remplit les notes de contexte au démarrage, quand elles sont vides. L'app installée le lit dans son dossier de données, à côté de `settings.json`. Pour les changer ensuite, modifie `prompts` dans `settings.json`, app fermée.
+**Ton profil.** Dans Paramètres, la ligne « Ton profil » permet de le modifier, par exemple pour ajouter le poste visé, de le remplacer par un autre CV ou de le retirer.
 
 **Les consignes.** La consigne par défaut est `DEFAULT_SYSTEM_PROMPT`, dans [app/shared/types.ts](app/shared/types.ts) : langue, domaine, style oral. Une fois enregistrée, elle vit aussi dans `settings.json`.
 
@@ -177,6 +179,7 @@ Les icônes sont générées depuis `app/build/icon.svg` et `app/build/tray.svg`
 - **« Ajoute ta clé API pour obtenir des réponses »** : la clé manque. Remplis `app/.env.local` ou passe par « Clé API… ».
 - **« api.anthropic.com rejected the API key »** : la clé est révoquée ou fausse. Remplace-la dans `app/.env.local`, puis relance l'app.
 - **Rien n'est transcrit de l'autre côté de l'appel** : l'autorisation d'enregistrement de l'audio système manque, ou l'app n'a pas été relancée après l'avoir donnée.
+- **« Aucun texte dans ce PDF »** : c'est un CV scanné, une image sans texte. Exporte ton CV en PDF depuis Word, Google Docs ou Canva, ou choisis le fichier Word.
 - **Windows, depuis les sources : la transcription ne démarre pas** : installe le « Microsoft Visual C++ Redistributable » x64, sur le site de Microsoft, puis relance l'app. L'installeur construit par GitHub l'embarque déjà.
 - **Pour tout le reste**, le journal donne la cause : menu de la barre des menus, « Ouvrir le dossier des journaux ».
 

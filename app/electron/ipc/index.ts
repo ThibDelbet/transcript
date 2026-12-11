@@ -1,14 +1,17 @@
-import { app, ipcMain, shell, type IpcMainInvokeEvent } from "electron"
+import { app, dialog, ipcMain, shell, type IpcMainInvokeEvent, type OpenDialogOptions } from "electron"
 import type { InvokeChannel, InvokeMap } from "../../shared/ipc"
 import type { ChatService } from "../services/chat"
+import { CV_EXTENSIONS } from "../services/cv"
 import type { OwnKeyService } from "../services/ownKey"
 import type { Logger } from "../services/logger"
 import type { MeetingStore } from "../services/meetings"
+import type { ProfileService } from "../services/profile"
 import type { ReportGenerator } from "../services/reports"
 import type { RecordingSession } from "../services/session"
 import type { SettingsStore } from "../services/settings"
 import type { SuggestionService } from "../services/suggestions"
 import { suggestionsVisible } from "../../shared/types"
+import { t } from "../../shared/i18n"
 import { SUGGESTIONS_EXTRA } from "../windows/config"
 import type { WindowManager } from "../windows/WindowManager"
 import { rendererSettingsPatch, trustedFrame } from "./guard"
@@ -23,6 +26,7 @@ export interface IpcDeps {
   reports: ReportGenerator
   logger: Logger
   ownKey: OwnKeyService
+  profile: ProfileService
   transcripts: { reveal: () => void }
 }
 
@@ -57,7 +61,7 @@ export function openOwnKeyForm(windows: WindowManager): void {
 }
 
 export function registerIpc(deps: IpcDeps): void {
-  const { settings, windows, session, chat, suggestions, meetings, logger, ownKey, transcripts } = deps
+  const { settings, windows, session, chat, suggestions, meetings, logger, ownKey, profile, transcripts } = deps
   const handle = <K extends InvokeChannel>(channel: K, fn: Handler<K>) => registerHandler(channel, fn, windows)
 
   // Settings
@@ -142,6 +146,24 @@ export function registerIpc(deps: IpcDeps): void {
     return settings.view()
   })
 
+  // Your profile, from a CV.
+  handle("profile:state", () => profile.state())
+  handle("profile:import", async () => {
+    if (profile.busy()) return profile.state()
+    // The file dialog hangs off the panel, which then shows the progress.
+    if (!windows.isVisible("chat")) windows.showPanel("answers")
+    const panel = windows.get("chat")
+    const options: OpenDialogOptions = { title: t("Choose your CV"), properties: ["openFile"], filters: [{ name: "CV", extensions: CV_EXTENSIONS }] }
+    const picked = panel ? await dialog.showOpenDialog(panel, options) : await dialog.showOpenDialog(options)
+    if (picked.canceled || !picked.filePaths[0]) return profile.state()
+    return profile.importCv(picked.filePaths[0])
+  })
+  handle("profile:save", (_e, text) => {
+    if (typeof text !== "string" || text.length > 100_000) throw new Error("Invalid profile")
+    profile.save(text)
+  })
+  handle("profile:clear", () => profile.clear())
+
   /** The panel is wider while the suggestions rail shows (during a session, setting on). */
   const fitPanel = () => windows.setPanelExtra(suggestionsVisible(settings.get(), session.state().status) ? SUGGESTIONS_EXTRA : 0)
 
@@ -164,6 +186,7 @@ export function registerIpc(deps: IpcDeps): void {
   suggestions.on("state", (state) => windows.broadcast("suggestions:state", state))
   chat.on("message", (message) => windows.broadcast("chat:message", message))
   chat.on("updated", (message) => windows.broadcast("chat:updated", message))
+  profile.on("state", (state) => windows.broadcast("profile:state", state))
   // A hands-free answer is useless if the chat window is hidden.
   // Background: never un-hides the app on its own; the answer waits in chat until the user shows it.
   chat.on("auto-answer", () => windows.showPanel("answers", { background: true }))

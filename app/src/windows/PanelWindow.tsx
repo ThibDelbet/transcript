@@ -6,9 +6,11 @@ import {
   CircleHelp,
   Copy,
   Eraser,
+  FileUser,
   FolderOpen,
   KeyRound,
   ListChecks,
+  LoaderCircle,
   MessageSquareQuote,
   MessageSquareReply,
   MessagesSquare,
@@ -18,6 +20,8 @@ import {
   ScanText,
   SlidersHorizontal,
   Sparkles,
+  TriangleAlert,
+  UserRoundPen,
   Volume2,
   X
 } from "lucide-react"
@@ -28,6 +32,8 @@ import {
   LANGUAGES,
   OWN_KEY_PRESETS,
   QUICK_ACTIONS,
+  profileHeadline,
+  profileOf,
   suggestionsVisible,
   type AnswerLength,
   type AudioSource,
@@ -37,6 +43,7 @@ import {
   type LanguageCode,
   type OwnKeyView,
   type PanelTab,
+  type ProfileState,
   type QuickActionId,
   type SettingsView,
   type SuggestionsState,
@@ -45,7 +52,7 @@ import {
 import { t } from "@shared/i18n"
 import { api, shortcutLabel } from "@/lib/api"
 import { useAudioCapture, useLiveTranscript, type Interim, type TranscriptLine } from "@/lib/capture"
-import { useEvent, useSessionState, useSettings, useSuggestions } from "@/lib/hooks"
+import { useEvent, useProfileState, useSessionState, useSettings, useSuggestions } from "@/lib/hooks"
 import { listAudioInputs, type AudioInputDevice, type AudioLevels } from "@/lib/audio"
 import { speakerTone, type SpeakerTone } from "@/lib/speakers"
 import { cn, copyText } from "@/lib/utils"
@@ -145,7 +152,7 @@ export function PanelWindow() {
           <div className="flex min-w-0 flex-1 flex-col">
             {/* Both tabs stay mounted: a reply keeps streaming and scroll positions survive tab switches. */}
             <div className={cn("min-h-0 flex-1 flex-col", tab === "answers" ? "flex" : "hidden")}>
-              <Answers listening={session.status !== "idle"} handsFree={handsFree} />
+              <Answers listening={session.status !== "idle"} handsFree={handsFree} onShowProfile={() => choose("settings")} />
             </div>
             <div className={cn("min-h-0 flex-1 flex-col", tab === "transcript" ? "flex" : "hidden")}>
               <Transcript
@@ -297,7 +304,7 @@ function Suggestions({ state, onOff }: { state: SuggestionsState; onOff: () => v
  * A reply still streaming fills the card of its question. Below: what was heard last, the API key line, and
  * the box to ask something yourself.
  */
-function Answers({ listening, handsFree }: { listening: boolean; handsFree: boolean }) {
+function Answers({ listening, handsFree, onShowProfile }: { listening: boolean; handsFree: boolean; onShowProfile: () => void }) {
   const [history, setHistory] = useState<ChatMessage[]>([])
   const [stream, setStream] = useState<ChatChunk | null>(null)
   const [busy, setBusy] = useState(false)
@@ -339,6 +346,10 @@ function Answers({ listening, handsFree }: { listening: boolean; handsFree: bool
   }
   const cards = toCards(history, stream)
   const heardTone = heard ? speakerTone(heard) : null
+  // Before the first answer, a missing profile is the first thing to fix: the invitation takes the empty space.
+  const [settings] = useSettings()
+  const profileState = useProfileState()
+  const invite = cards.length === 0 && settings !== null && !profileOf(settings) && profileState.status !== "reading" && profileState.status !== "writing"
 
   return (
     <>
@@ -349,6 +360,17 @@ function Answers({ listening, handsFree }: { listening: boolean; handsFree: bool
             <p className="text-[11.5px] leading-relaxed text-slate-400">
               {handsFree ? t("Ask anything, or press Listen: questions from the meeting are answered here.") : t("Ask anything. Auto-answer is off.")}
             </p>
+            {invite && (
+              <div className="mt-3 flex w-full max-w-[360px] flex-col items-center gap-2 rounded-2xl border border-cyan-200/15 bg-cyan-400/[0.06] px-5 py-4">
+                <FileUser className="h-6 w-6 text-spark" />
+                <p className="text-[12px] leading-snug text-cyan-50">{t("Add your CV: answers will draw on your real background.")}</p>
+                <Button variant="primary" size="md" className="mt-1 rounded-full px-4" onClick={importCv}>
+                  <FileUser className="h-4 w-4" />
+                  {t("Add your CV")}
+                </Button>
+                <p className="text-[10.5px] text-slate-500">{t("PDF, Word or text file.")}</p>
+              </div>
+            )}
           </div>
         )}
         {cards.map((card, i) => (
@@ -371,6 +393,7 @@ function Answers({ listening, handsFree }: { listening: boolean; handsFree: bool
         </div>
       )}
 
+      <ProfileBar onShow={onShowProfile} inviteAbove={invite} />
       <KeyBar />
 
       <form
@@ -406,6 +429,86 @@ function Answers({ listening, handsFree }: { listening: boolean; handsFree: bool
         </Button>
       </form>
     </>
+  )
+}
+
+/**
+ * Your profile, under the answers: an invitation to add your CV while there is none, then the progress and the
+ * outcome of reading it. The Settings tab shows the profile and edits it.
+ */
+function ProfileBar({ onShow, inviteAbove }: { onShow: () => void; inviteAbove: boolean }) {
+  const [settings] = useSettings()
+  const state = useProfileState()
+  const [dismissed, setDismissed] = useState<ProfileState | null>(null)
+  // The outcome stays a little while, then the bar makes room again.
+  useEffect(() => {
+    if (state.status !== "done") return
+    const timer = setTimeout(() => setDismissed(state), 12_000)
+    return () => clearTimeout(timer)
+  }, [state])
+  if (!settings) return null
+  const profile = profileOf(settings)
+  const bar = "flex items-center gap-2 border-t border-cyan-100/[0.08] px-2.5 py-1.5"
+  if (state.status === "reading" || state.status === "writing") {
+    return (
+      <div className={bar}>
+        <LoaderCircle className="h-3.5 w-3.5 shrink-0 animate-spin text-cyan-300" />
+        <span className="min-w-0 flex-1 truncate text-[11.5px] text-slate-300">{profileProgress(state)}</span>
+      </div>
+    )
+  }
+  if (state.status === "error" && state !== dismissed) {
+    return (
+      <div className={cn(bar, "bg-rose-400/[0.08]")}>
+        <TriangleAlert className="h-3.5 w-3.5 shrink-0 text-rose-300" />
+        <span className="min-w-0 flex-1 text-[11.5px] leading-snug text-rose-100">{state.error}</span>
+        <Button variant="secondary" size="sm" className="h-6 rounded-full px-2.5 text-[11px]" onClick={importCv}>
+          {t("Try again")}
+        </Button>
+        <DismissButton onClick={() => setDismissed(state)} />
+      </div>
+    )
+  }
+  if (state.status === "done" && state !== dismissed && profile) {
+    return (
+      <div className={bar}>
+        <Check className="h-3.5 w-3.5 shrink-0 text-emerald-300" />
+        <span className="min-w-0 flex-1 truncate text-[11.5px] text-slate-200" title={profileHeadline(profile)}>
+          {state.rewritten ? t("Profile ready: {name}", { name: profileHeadline(profile) }) : t("CV added. Its text is used as is.")}
+        </span>
+        <button type="button" className="text-[11px] font-semibold text-cyan-300 hover:text-cyan-200" onClick={onShow}>
+          {t("Show")}
+        </button>
+        <DismissButton onClick={() => setDismissed(state)} />
+      </div>
+    )
+  }
+  if (profile || inviteAbove) return null
+  return (
+    <div className={cn(bar, "bg-cyan-400/[0.08]")}>
+      <FileUser className="h-3.5 w-3.5 shrink-0 text-spark" />
+      <span className="min-w-0 flex-1 text-[11.5px] leading-snug text-cyan-50">{t("Add your CV: answers will draw on your real background.")}</span>
+      <Button variant="primary" size="sm" className="h-6 rounded-full px-2.5 text-[11px]" onClick={importCv}>
+        {t("Add your CV")}
+      </Button>
+    </div>
+  )
+}
+
+/** Ask for a CV and make it the profile; progress and errors arrive as profile:state. */
+function importCv() {
+  void api.invoke("profile:import").catch(() => {})
+}
+
+function profileProgress(state: ProfileState): string {
+  return state.status === "reading" ? t("Reading your CV…") : t("Writing your profile from {file}…", { file: state.file ?? "" })
+}
+
+function DismissButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button type="button" className="rounded-full p-0.5 text-slate-500 transition-colors hover:bg-white/10 hover:text-slate-200" onClick={onClick} title={t("Close")}>
+      <X className="h-3 w-3" />
+    </button>
   )
 }
 
@@ -776,9 +879,12 @@ function SettingsTab({ settings, update }: {
   settings: SettingsView
   update: (patch: Partial<SettingsView>) => Promise<void>
 }) {
+  const [editing, setEditing] = useState(false)
+  if (editing) return <ProfileEditor profile={profileOf(settings)} onClose={() => setEditing(false)} />
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="scroll min-h-0 flex-1 divide-y divide-cyan-100/[0.06] px-3">
+        <ProfileRow profile={profileOf(settings)} onEdit={() => setEditing(true)} />
         <SettingRow label={t("Meeting language")} hint={t("The language spoken in the meeting.")}>
           <Select value={settings.audioLanguage} onChange={(e) => void update({ audioLanguage: e.target.value as LanguageCode })} className={PICK} aria-label={t("Meeting language")}>
             {LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}
@@ -824,6 +930,81 @@ function SettingsTab({ settings, update }: {
           <BrandMark className="h-3 w-3 opacity-70" />
           Transcript AI v{settings.version}
         </span>
+      </div>
+    </div>
+  )
+}
+
+/** Your profile: which one the answers use, and the ways to change it. */
+function ProfileRow({ profile, onEdit }: { profile: string; onEdit: () => void }) {
+  const state = useProfileState()
+  const working = state.status === "reading" || state.status === "writing"
+  const remove = () => {
+    if (window.confirm(t("Remove your profile? Answers stay general until you add a CV again."))) void api.invoke("profile:clear")
+  }
+  const hint = working ? profileProgress(state) : profile ? profileHeadline(profile) : t("No CV yet: answers stay general.")
+  return (
+    <div>
+      <SettingRow label={t("Your profile")} hint={hint}>
+        {profile ? (
+          <div className="flex shrink-0 items-center gap-1">
+            <Button variant="ghost" size="sm" className="h-6 rounded-full px-2 text-[11px]" onClick={onEdit} disabled={working}>
+              {t("Edit")}
+            </Button>
+            <Button variant="secondary" size="sm" className="h-6 rounded-full px-2.5 text-[11px]" onClick={importCv} disabled={working} title={t("Choose your CV")}>
+              {working ? <LoaderCircle className="h-3 w-3 animate-spin" /> : <FileUser className="h-3 w-3" />}
+              {t("Replace")}
+            </Button>
+            <Button variant="ghost" size="sm" className="h-6 rounded-full px-2 text-[11px] text-slate-400" onClick={remove} disabled={working}>
+              {t("Remove")}
+            </Button>
+          </div>
+        ) : (
+          <Button variant="primary" size="sm" className="h-7 shrink-0 rounded-full px-3 text-[11.5px]" onClick={importCv} disabled={working}>
+            {working ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <FileUser className="h-3.5 w-3.5" />}
+            {t("Add your CV")}
+          </Button>
+        )}
+      </SettingRow>
+      {state.status === "error" && <p className="pb-1 text-[11px] leading-snug text-rose-300">{state.error}</p>}
+    </div>
+  )
+}
+
+/** The profile as text, as the answers read it: fix what the AI got wrong, add the job you're applying for. */
+function ProfileEditor({ profile, onClose }: { profile: string; onClose: () => void }) {
+  const [text, setText] = useState(profile)
+  const [error, setError] = useState<string | null>(null)
+  const save = async () => {
+    try {
+      await api.invoke("profile:save", text)
+      onClose()
+    } catch (err) {
+      setError(invokeError(err))
+    }
+  }
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-2 p-3">
+      <div className="flex items-center gap-2 text-[12.5px] font-semibold text-slate-100">
+        <UserRoundPen className="h-4 w-4 text-cyan-300" />
+        {t("Your profile")}
+      </div>
+      <p className="text-[11px] leading-snug text-slate-400">{t("Answers draw on this profile. Edit it freely, to add the job you're applying for, for one.")}</p>
+      <textarea
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        spellCheck={false}
+        aria-label={t("Your profile")}
+        className="selectable scroll min-h-0 flex-1 resize-none rounded-xl border border-cyan-100/10 bg-ink-950/60 p-2.5 text-[12px] leading-relaxed text-slate-100 outline-none focus:border-cyan-300/40"
+      />
+      {error && <p className="text-[11px] text-rose-300">{error}</p>}
+      <div className="flex justify-end gap-1.5">
+        <Button variant="ghost" size="sm" className="h-7 rounded-full px-3 text-[11.5px]" onClick={onClose}>
+          {t("Cancel")}
+        </Button>
+        <Button variant="primary" size="sm" className="h-7 rounded-full px-3 text-[11.5px]" onClick={() => void save()}>
+          {t("Save")}
+        </Button>
       </div>
     </div>
   )

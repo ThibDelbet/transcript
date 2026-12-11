@@ -6,9 +6,11 @@ import path from "node:path"
 import type { AddressInfo } from "node:net"
 import { AsrModel, DIARIZATION_MODEL } from "./services/asrModel"
 import { LocalAsrSocket } from "./services/localAsr"
-import type { AudioSource, SessionState, WindowKind } from "../shared/types"
+import { profileOf, type AudioSource, type SessionState, type WindowKind } from "../shared/types"
 import type { ChatService } from "./services/chat"
+import type { ProfileService } from "./services/profile"
 import { MeetingStore } from "./services/meetings"
+import { t } from "../shared/i18n"
 import type { ReportGenerator } from "./services/reports"
 import { RecordingSession } from "./services/session"
 import { SettingsStore } from "./services/settings"
@@ -25,6 +27,7 @@ interface SmokeDeps {
   session: RecordingSession
   settings: SettingsStore
   asrModel: AsrModel
+  profile: ProfileService
 }
 
 /**
@@ -53,8 +56,9 @@ interface SmokeDeps {
  *             speaker model runs too, and the finals must come from at least TAI_SMOKE_SPEAKERS voices (default 2).
  *   "switch"  the meeting language changes mid-session with the real on-device engine: TAI_SMOKE_WAV (English)
  *             plays, the language switches to Russian, TAI_SMOKE_WAV2 (Russian) plays (see switchSmoke).
+ *   "profile" a sample CV, printed to PDF by Chromium, becomes the profile (see profileSmoke).
  */
-export async function runSmokeTest(mode: string, { windows, chat, session, settings, asrModel }: SmokeDeps): Promise<void> {
+export async function runSmokeTest(mode: string, { windows, chat, session, settings, asrModel, profile }: SmokeDeps): Promise<void> {
   const errors: string[] = []
   const loaded = new Set<WindowKind>()
 
@@ -147,6 +151,9 @@ export async function runSmokeTest(mode: string, { windows, chat, session, setti
   if (mode === "asr") asrProbe = await asrSmoke(asrModel, process.env.TAI_SMOKE_WAV ?? "", process.env.TAI_SMOKE_LANG ?? "en-US")
   if (mode === "switch") asrProbe = await switchSmoke(asrModel)
 
+  let profileProbe: Record<string, unknown> & { ok: boolean } | undefined
+  if (mode === "profile") profileProbe = await profileSmoke(windows, profile, settings)
+
   const report = {
     mode,
     ok:
@@ -158,6 +165,7 @@ export async function runSmokeTest(mode: string, { windows, chat, session, setti
       (copyProbe?.ok ?? true) &&
       (ownKeyProbe?.ok ?? true) &&
       (hideProbe?.ok ?? true) &&
+      (profileProbe?.ok ?? true) &&
       (answersProbe?.ok ?? true),
     loaded: [...loaded],
     windows: Object.fromEntries(
@@ -173,6 +181,7 @@ export async function runSmokeTest(mode: string, { windows, chat, session, setti
     ownKey: ownKeyProbe,
     hide: hideProbe,
     answers: answersProbe,
+    profile: profileProbe,
     errors
   }
   console.log(`SMOKE_REPORT ${JSON.stringify(report)}`)
@@ -924,6 +933,67 @@ async function asrSmoke(model: AsrModel, wav: string, language: string): Promise
   } catch (err) {
     socket.close()
     return { ok: false, error: (err as Error).message }
+  }
+}
+
+/**
+ * A CV becomes the profile, the file dialog aside: a sample CV printed to PDF by Chromium, as most CVs are made, goes
+ * through the import. Before, the toolbar offers to add a CV; after, it doesn't, and the profile holds the CV's facts
+ * (rewritten by the AI when an API key is set). PNGs of the toolbar and the panel go to TAI_SMOKE_SHOTS.
+ */
+async function profileSmoke(windows: WindowManager, profile: ProfileService, settings: SettingsStore): Promise<Record<string, unknown> & { ok: boolean }> {
+  const steps: Record<string, unknown> = {}
+  const dir = process.env.TAI_SMOKE_SHOTS
+  const shot = async (name: string, kind: WindowKind) => {
+    const win = windows.get(kind)
+    if (dir && win) fs.writeFileSync(path.join(dir, `${name}-${kind}.png`), (await win.webContents.capturePage()).toPNG())
+  }
+  const cvButton = () =>
+    windows.get("main")!.webContents.executeJavaScript(`[...document.querySelectorAll("button")].some((b) => (b.title || "").startsWith(${JSON.stringify(t("Add your CV"))}))`) as Promise<boolean>
+  try {
+    profile.clear()
+    windows.showPanel("answers")
+    await sleep(1500)
+    steps.buttonBefore = await cvButton()
+    await shot("profile-empty", "main")
+    await shot("profile-empty", "chat")
+    const file = path.join(app.getPath("temp"), "transcript-ai-smoke-cv.pdf")
+    fs.writeFileSync(file, await samplePdf())
+    const started = Date.now()
+    const state = await profile.importCv(file)
+    steps.state = state
+    steps.ms = Date.now() - started
+    const notes = profileOf(settings.get())
+    steps.profile = notes.slice(0, 200)
+    await sleep(1000)
+    steps.buttonAfter = await cvButton()
+    await shot("profile-done", "main")
+    await shot("profile-done", "chat")
+    windows.showPanel("settings")
+    await sleep(800)
+    await shot("profile-settings", "chat")
+    const ok = steps.buttonBefore === true && state.status === "done" && /Jane Doe/.test(notes) && /Acme/.test(notes) && steps.buttonAfter === false
+    return { ok, steps }
+  } catch (err) {
+    return { ok: false, steps, error: (err as Error).message }
+  }
+}
+
+/** A one-page CV as a PDF, printed by Chromium. */
+async function samplePdf(): Promise<Buffer> {
+  const win = new BrowserWindow({ show: false, webPreferences: { sandbox: true, javascript: false } })
+  try {
+    const html = `<!doctype html><meta charset="utf-8"><body style="font-family: Helvetica, Arial, sans-serif; margin: 40px">
+      <h1>Jane Doe</h1><p>Senior Flutter developer, 6 years, Lyon. jane.doe@example.com</p>
+      <h2>Experience</h2>
+      <p><b>Acme Payments</b> (2020-2026), lead mobile developer: rebuilt the payments app in Flutter for 2 million users, cut crashes by 70%.</p>
+      <p><b>Globex</b> (2018-2020), Android developer: Kotlin, Firebase, continuous delivery with GitHub Actions.</p>
+      <h2>Skills</h2><p>Dart, Flutter, Kotlin, Swift, Firebase, PostgreSQL, Docker</p>
+      <h2>Education</h2><p>Master's degree in computer science, Lyon 1 University, 2018</p></body>`
+    await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
+    return await win.webContents.printToPDF({})
+  } finally {
+    win.destroy()
   }
 }
 

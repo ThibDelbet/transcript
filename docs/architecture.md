@@ -79,12 +79,22 @@ Chaque message entendu garde son auteur, `from` : le canal et la voix. Une répo
 Le message système est composé par `composeSystemPrompt`, dans `electron/services/chat.ts`, dans cet ordre :
 
 1. **La consigne du prompt actif**, `DEFAULT_SYSTEM_PROMPT` par défaut.
-2. **Les notes de contexte**, ton CV par exemple. Elles viennent de `profile.local.md` au premier démarrage : dans `app/`, ignoré par git, ou dans le dossier de données pour l'app installée. `.env.local` est cherché aux mêmes endroits.
+2. **Ton profil**, les notes du prompt actif. Le bouton « Ajouter ton CV » le remplit, voir [Profil](#profil). `app/profile.local.md`, ignoré par git, remplit aussi un profil vide au démarrage quand l'app tourne depuis les sources.
 3. **Le format des réponses**, `ANSWER_FORMAT` : une légende, une phrase en gras, puis des phrases courtes, une par ligne.
 4. **La consigne de longueur**, `ANSWER_LENGTHS`.
 5. **La langue des réponses.**
 
 S'y ajoutent les 4 000 derniers caractères de la transcription et les 12 derniers messages. Ces valeurs sont dans `shared/types.ts`. Un prompt enregistré identique à un ancien défaut, listé dans `LEGACY_DEFAULT_SYSTEM_PROMPTS`, suit automatiquement le nouveau.
+
+## Profil
+
+Le bouton « Ajouter ton CV » demande un fichier au processus principal, avec la boîte de dialogue du système attachée au panneau.
+
+1. **`electron/services/cv.ts` lit le fichier.** Un PDF passe par PDF.js, via unpdf. Un `.docx` est un zip : le texte vient de `word/document.xml`, lu sans dépendance. Le texte et le Markdown sont lus tels quels.
+2. **`electron/services/profile.ts` fait écrire le profil par l'IA**, avec la consigne `PROFILE_INSTRUCTIONS` : un titre « Nom · poste », puis les expériences, projets, compétences et formations, dans la langue du CV, sans coordonnées. Sans clé API, ou si l'appel échoue, le texte du CV sert tel quel.
+3. **Le profil devient les notes du prompt actif.** La progression arrive aux fenêtres par l'événement `profile:state`.
+
+Dans Paramètres, la ligne « Ton profil » affiche la première ligne du profil, et permet de le modifier, de le remplacer ou de le retirer.
 
 ## Appels à l'IA
 
@@ -118,7 +128,7 @@ Les quatre premiers sont dans le dossier de données de l'app : `~/Library/Appli
 
 - **`npm test`** : les tests unitaires, dans `tests/`. Ils couvrent le découpage par voix, la détection des questions, l'écho, les réglages, le rendu, les fichiers de transcription et les clés.
 - **`npm run smoke`** : lance le vrai Electron dans un profil temporaire et vérifie les fenêtres. Les modes sont décrits en tête de `electron/smoke.ts` : `chat`, `listen`, `asr`, `answers`, `ownkey`, `copy`, `hide`, `shots`… Avec `TAI_SMOKE_EXE`, ils lancent une app packagée.
-- **Le workflow Windows**, `.github/workflows/windows.yml` : sur une vraie machine Windows, il construit les installeurs, puis lance ces modes sur l'app packagée. `hardware` y clique avec la vraie souris et tape au vrai clavier. `asr` transcrit un dialogue à deux voix généré par la synthèse vocale de Windows.
+- **Le workflow Windows**, `.github/workflows/windows.yml` : sur une vraie machine Windows, il construit les installeurs, puis lance ces modes sur l'app packagée. `hardware` y clique avec la vraie souris et tape au vrai clavier. `profile` importe un CV imprimé en PDF par Chromium. `asr` transcrit un dialogue à deux voix généré par la synthèse vocale de Windows.
 
 Les variables d'environnement de développement commencent par `TAI_` :
 

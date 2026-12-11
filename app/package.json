@@ -137,7 +137,8 @@
     "openai": "^7.17.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
-    "tailwind-merge": "^2.6.0"
+    "tailwind-merge": "^2.6.0",
+    "unpdf": "2.2.3"
   },
   "devDependencies": {
     "@types/node": "^22.20.3",

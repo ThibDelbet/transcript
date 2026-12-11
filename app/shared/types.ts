@@ -108,6 +108,36 @@ export interface Prompt {
   notes?: string
 }
 
+/** The prompt answers use: the chosen one, else the first. */
+export function activePromptOf(settings: Pick<Settings, "prompts" | "activePromptId">): Prompt | undefined {
+  return settings.prompts.find((p) => p.id === settings.activePromptId) ?? settings.prompts[0]
+}
+
+/** Your profile: the active prompt's notes, which a CV fills (ProfileService). Empty when there is none. */
+export function profileOf(settings: Pick<Settings, "prompts" | "activePromptId">): string {
+  return activePromptOf(settings)?.notes?.trim() ?? ""
+}
+
+/** A profile's first line, to show which one is in use: "Jane Doe · Flutter developer". */
+export function profileHeadline(profile: string): string {
+  const line =
+    profile
+      .split("\n")
+      .map((l) => l.replace(/^[#>*\-\s]+/, "").replace(/\*\*/g, "").trim())
+      .find(Boolean) ?? ""
+  return line.length > 90 ? `${line.slice(0, 89).trimEnd()}…` : line
+}
+
+/** Turning a CV into your profile: reading the file, then the AI writing the profile from it. */
+export interface ProfileState {
+  status: "idle" | "reading" | "writing" | "done" | "error"
+  /** The CV's file name. */
+  file?: string
+  /** Done: the AI wrote the profile. False: the CV's text is used as is (no API key, or the AI request failed). */
+  rewritten?: boolean
+  error?: string
+}
+
 export type ShortcutAction =
   | "showToolbar"
   | "toggleAll"
@@ -256,8 +286,8 @@ Règles
 - Si la question est ambiguë, réponds au sens le plus probable.`
 
 /**
- * The default prompt's notes: empty in the repository. Your background (CV, job description) goes in
- * app/profile.local.md, kept out of git, which fills them at startup (see seedProfile in electron/main.ts).
+ * The default prompt's notes: empty in the repository. Your profile fills them: the panel's "Add your CV"
+ * (ProfileService), or app/profile.local.md, kept out of git, at startup from the sources (seedProfile in main.ts).
  */
 export const DEFAULT_PROMPT_NOTES = ""
 

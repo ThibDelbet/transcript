@@ -16,6 +16,7 @@ import { setLocale } from "../shared/i18n"
 import { DEFAULT_PROMPT } from "../shared/types"
 import { SuggestionService } from "./services/suggestions"
 import { OwnKeyService } from "./services/ownKey"
+import { ProfileService } from "./services/profile"
 import { keychainBox, sealLegacyOwnKey } from "./services/secretBox"
 import { ANTHROPIC_BASE_URL, isAnthropicUrl } from "./services/claude"
 import type { SecretBox } from "./services/ownKey"
@@ -140,6 +141,7 @@ function bootstrap(): void {
 
   const shortcuts = new ShortcutManager({ settings, windows, session, chat })
   const ownKey = new OwnKeyService({ settings, box })
+  const profile = new ProfileService({ settings, llm, logger })
 
   let lastShortcuts = JSON.stringify(settings.get().shortcuts)
   const applySettings = () => {
@@ -164,7 +166,7 @@ function bootstrap(): void {
     }
     if (process.platform === "darwin") app.dock?.hide()
     installSystemAudioHandler()
-    registerIpc({ settings, windows, session, chat, suggestions, meetings, reports, logger, ownKey, transcripts })
+    registerIpc({ settings, windows, session, chat, suggestions, meetings, reports, logger, ownKey, profile, transcripts })
     instrument({ logger, settings, session, chat, windows })
     applySettings()
     settings.onChange(applySettings)
@@ -219,7 +221,7 @@ function bootstrap(): void {
         )
       }, 2500)
     }
-    if (process.env.TAI_SMOKE) void runSmokeTest(process.env.TAI_SMOKE, { windows, chat, session, settings, asrModel })
+    if (process.env.TAI_SMOKE) void runSmokeTest(process.env.TAI_SMOKE, { windows, chat, session, settings, asrModel, profile })
   })
 
   app.on("second-instance", () => windows.centerMain())
@@ -358,25 +360,13 @@ function installSystemAudioHandler(): void {
 }
 
 /**
- * A personal file kept out of git: in app/ when run from the sources, else in the app's data folder, where an
- * installed app finds it (%APPDATA%\Transcript AI on Windows, ~/Library/Application Support/Transcript AI on macOS).
- */
-function personalFile(name: string): string | null {
-  for (const dir of [app.getAppPath(), app.getPath("userData")]) {
-    const file = path.join(dir, name)
-    if (fs.existsSync(file)) return file
-  }
-  return null
-}
-
-/**
- * Your background (CV, job description) from profile.local.md (see personalFile): it fills the default prompt's
- * notes when they are empty, so a new install knows who you are without the repository holding it.
+ * Your background (CV, job description) from app/profile.local.md (git-ignored), when run from the sources: it fills
+ * the default prompt's notes when they are empty. Otherwise the panel's "Add your CV" fills them (ProfileService).
  */
 function seedProfile(settings: SettingsStore, logger: Logger): void {
   try {
-    const file = personalFile("profile.local.md")
-    if (!file) return
+    const file = path.join(app.getAppPath(), "profile.local.md")
+    if (!fs.existsSync(file)) return
     const notes = fs.readFileSync(file, "utf8").trim()
     const { prompts } = settings.get()
     const target = prompts.find((p) => p.id === DEFAULT_PROMPT.id)
@@ -389,15 +379,15 @@ function seedProfile(settings: SettingsStore, logger: Logger): void {
 }
 
 /**
- * Takes ANTHROPIC_API_KEY (and CLAUDE_MODEL) from .env.local (see personalFile) and uses Claude.
+ * Takes ANTHROPIC_API_KEY (and CLAUDE_MODEL) from app/.env.local (git-ignored) and uses Claude.
  * Applies when no key is set, or when a saved Claude key differs from the file (the key was rotated).
  * A key for another provider is left alone.
  * The key is saved in plain text for a moment; sealLegacyOwnKey encrypts it with the OS keychain right after.
  */
 function seedClaudeKey(settings: SettingsStore, box: SecretBox, logger: Logger): void {
   try {
-    const file = personalFile(".env.local")
-    if (!file) return
+    const file = path.join(app.getAppPath(), ".env.local")
+    if (!fs.existsSync(file)) return
     const text = fs.readFileSync(file, "utf8")
     const match = text.match(/^\s*ANTHROPIC_API_KEY\s*=\s*"?([^"\s]+)"?\s*$/m)
     if (!match) return

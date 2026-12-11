@@ -8,6 +8,7 @@ import type {
   ScreenshotResult,
   SessionState,
   OwnKeyInput,
+  ProfileState,
   Settings,
   SettingsView,
   SuggestionsState,
@@ -81,6 +82,13 @@ export interface InvokeMap {
   /** Open the panel on Answers with the API key form. */
   "ownkey:show": () => void
 
+  "profile:state": () => ProfileState
+  /** Ask for a CV file (the panel opens if needed), read it and make it your profile. Resolves when done. */
+  "profile:import": () => ProfileState
+  /** The profile as edited in the panel. */
+  "profile:save": (profile: string) => void
+  "profile:clear": () => void
+
 }
 
 /** Main -> renderer push events. */
@@ -101,6 +109,7 @@ export interface EventMap {
   "meetings:changed": undefined
   /** The tray asked for the own-key form. */
   "ownkey:open": undefined
+  "profile:state": ProfileState
 }
 
 export type InvokeChannel = keyof InvokeMap
@@ -144,7 +153,11 @@ export const INVOKE_CHANNELS: InvokeChannel[] = [
   "ownkey:save",
   "ownkey:clear",
   "ownkey:pending",
-  "ownkey:show"
+  "ownkey:show",
+  "profile:state",
+  "profile:import",
+  "profile:save",
+  "profile:clear"
 ]
 
 export const EVENT_CHANNELS: EventChannel[] = [
@@ -161,7 +174,8 @@ export const EVENT_CHANNELS: EventChannel[] = [
   "chat:cleared",
   "suggestions:state",
   "meetings:changed",
-  "ownkey:open"
+  "ownkey:open",
+  "profile:state"
 ]
 
 /** Shape exposed on `window.api` by the preload script. */

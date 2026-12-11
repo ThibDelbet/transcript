@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 import type { EventChannel, EventMap } from "@shared/ipc"
-import type { SessionState, SettingsView, SuggestionsState, WindowsState } from "@shared/types"
+import type { ProfileState, SessionState, SettingsView, SuggestionsState, WindowsState } from "@shared/types"
 import { api } from "./api"
 
 /** Subscribe to a main-process event for the lifetime of the component. */
@@ -32,6 +32,16 @@ export function useSessionState(): SessionState {
     void api.invoke("session:state").then(setState)
   }, [])
   useEvent("session:state", setState)
+  return state
+}
+
+/** Turning a CV into your profile: progress and outcome, shared by the toolbar and the panel. */
+export function useProfileState(): ProfileState {
+  const [state, setState] = useState<ProfileState>({ status: "idle" })
+  useEffect(() => {
+    void api.invoke("profile:state").then(setState)
+  }, [])
+  useEvent("profile:state", setState)
   return state
 }
 

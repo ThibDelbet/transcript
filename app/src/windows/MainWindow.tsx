@@ -1,9 +1,9 @@
 import { useState } from "react"
-import { Captions, Check, EyeOff, KeyRound, MessagesSquare, Mic, Pause, Play, Power, ScanText, SlidersHorizontal, X } from "lucide-react"
-import { DEFAULT_SHORTCUTS } from "@shared/types"
+import { Captions, Check, EyeOff, FileUser, KeyRound, LoaderCircle, MessagesSquare, Mic, Pause, Play, Power, ScanText, SlidersHorizontal, X } from "lucide-react"
+import { DEFAULT_SHORTCUTS, profileOf } from "@shared/types"
 import { t } from "@shared/i18n"
 import { api, shortcutLabel } from "@/lib/api"
-import { useElapsed, useFitWindow, useSessionState, useSettings, useWindowsState } from "@/lib/hooks"
+import { useElapsed, useFitWindow, useProfileState, useSessionState, useSettings, useWindowsState } from "@/lib/hooks"
 import type { PanelTab } from "@shared/types"
 import { Button } from "@/components/ui/button"
 import { Dot } from "@/components/ui/badge"
@@ -19,6 +19,10 @@ export function MainWindow() {
   const KEYS = settings?.shortcuts ?? DEFAULT_SHORTCUTS
   // No API key yet: answers need one, so the way to add it sits next to the other buttons.
   const noKey = settings !== null && !settings.ownKey
+  // No profile yet: answers stay general until a CV is added, so the way to add one sits here too.
+  const profile = useProfileState()
+  const readingCv = profile.status === "reading" || profile.status === "writing"
+  const noProfile = settings !== null && !profileOf(settings)
   const elapsed = useElapsed(session.startedAt)
   const [error, setError] = useState<string | null>(null)
 
@@ -120,6 +124,12 @@ export function MainWindow() {
           <ToolButton className="relative text-cyan-200" onClick={() => api.invoke("ownkey:show")} title={t("Add your API key")}>
             <KeyRound className="h-4 w-4" />
             <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-spark" />
+          </ToolButton>
+        )}
+        {(noProfile || readingCv) && (
+          <ToolButton className="relative text-cyan-200" disabled={readingCv} onClick={() => run(() => api.invoke("profile:import"))} title={readingCv ? t("Reading your CV…") : t("Add your CV")}>
+            {readingCv ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <FileUser className="h-4 w-4" />}
+            {!readingCv && <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-spark" />}
           </ToolButton>
         )}
 
